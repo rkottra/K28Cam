@@ -1,6 +1,6 @@
 """Utánzott kamera TUTK-vezérléssel, a távkioldó kipróbálásához.
 
-    python -m tests.fake_tutk --port 0 --protocol 18
+    python -m tests.fake_tutk --port 0 --style modern
 
 A csomagok szerkezete a go2rtc projekt nyilvános leírását követi (MIT licenc, lásd THIRD_PARTY.md).
 Az induláskor kiírja a portot, utána soronként azt, milyen parancsot kapott.
@@ -54,7 +54,7 @@ def decode(data: bytes) -> bytes:
 
 
 class FakeTutk:
-    def __init__(self, port: int = 32761, protocol: int = 0x12, password: str = "123456") -> None:
+    def __init__(self, port: int = 32761, protocol: int = 23, password: str = "123456", style: str = "modern") -> None:
         self.search = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.search.bind(("127.0.0.1", port))
         # A valódi kamera is másik portról folytatja, mint amelyen a keresést fogadja.
@@ -62,13 +62,15 @@ class FakeTutk:
         self.live.bind(("127.0.0.1", 0))
         self.port = self.search.getsockname()[1]
         self.protocol, self.password = protocol, password.encode()
-        self.modern = protocol >= 25
+        self.style, self.modern = style, style != "classic"
         self.lock = threading.RLock()
         self.sessions: dict = {}
         self.reset(None)
 
     def reset(self, client) -> None:
         self.client, self.logged_in = client, False
+        self.ready_at, self.heard = time.monotonic() + 0.3, time.monotonic()
+        self.wrong = 0
         self.sid = bytes(16)
         self.number, self.packets = 0, [0, 0]
         self.unanswered: dict[int, bytes] = {}
@@ -123,9 +125,19 @@ class FakeTutk:
                 reply[16:36] = UID
                 reply[184:188] = bytes([9, 2, 1, 3])
                 self.live.sendto(encode(bytes(reply)), client)
-            elif stage == 2 and uid == UID and client != self.client:
-                self.reset(client)
+            elif stage == 2 and uid == UID:
+                # Egyszerre egy kliens. Ha az előző nem köszönt el, a kamera fél percig foglalt.
+                if self.logged_in and time.monotonic() - self.heard < 30:
+                    print("foglalt", flush=True)
+                else:
+                    self.reset(client)
+        elif kind == 0x0417 and client == self.client and packet[16:24] == self.sid[8:]:
+            print("elköszönt", flush=True)
+            self.reset(None)
         elif kind == 0x0407 and client == self.client:
+            if time.monotonic() < self.ready_at:
+                return
+            self.heard = time.monotonic()
             self.sid = packet[12:28]
             self.session(packet[14], packet[28:])
 
@@ -144,19 +156,20 @@ class FakeTutk:
             self.transmit(self.packet(1, b"\x00\x07\x08\x00" + bytes(16) + b"\x01\0\0\0" + bytes(12)))
         elif not self.logged_in:
             return
+        elif self.style == "extended" and command == b"\x0c\x00" and body[16:18] == b"\x00\x70":
+            number = struct.unpack_from("<H", body, 18)[0]
+            self.transmit(self.packet(0, b"\x09\x00\x0c\x00" + bytes(20)))
+            self.command(number, struct.unpack_from("<I", body, 36)[0], body[40:])
         elif command == b"\x00\x70":
+            if self.style == "extended" or self.modern != (body[8:10] == b"\x00\x70"):
+                return  # más formájú parancsot nem ért
             number = struct.unpack_from("<H", body, 4)[0]
             if not self.dropped:
                 self.dropped = True  # az első parancs „elvész”, a kliensnek ismételnie kell
                 return
             self.transmit(self.packet(0, b"\x00\x71\x08\x00" + body[4:6] + bytes(14) + body[20:24] + bytes(4 if self.modern else 0)))
-            if number not in self.seen:
-                self.seen.add(number)
-                at = 28 if self.modern else 24
-                kind = struct.unpack_from("<I", body, at)[0]
-                payload = body[at + 4:]
-                print(f"parancs {kind} {payload.hex()}", flush=True)
-                self.answer(kind, payload)
+            at = 28 if self.modern else 24
+            self.command(number, struct.unpack_from("<I", body, at)[0], body[at + 4:])
         elif command == b"\x00\x71":
             self.unanswered.pop(struct.unpack_from("<H", body, 4)[0], None)
         elif command == b"\x09\x00":
@@ -164,13 +177,21 @@ class FakeTutk:
 
     # --- Vezérlés ---
 
+    def command(self, number: int, kind: int, payload: bytes) -> None:
+        if number not in self.seen:
+            self.seen.add(number)
+            print(f"parancs {kind} {payload.hex()}", flush=True)
+            self.answer(kind, payload)
+
     def send(self, kind: int, payload: bytes) -> None:
         with self.lock:
             if not self.logged_in:
                 return
             self.number += 1
             number, data = self.number, struct.pack("<I", kind) + payload
-            if self.modern:
+            if self.style == "extended":
+                body = b"\x0c\x00\x0c\x00" + struct.pack("<I", number) + bytes(8) + b"\x00\x70" + struct.pack("<HIIII", number, 1, len(data), number, 0) + data
+            elif self.modern:
                 body = b"\x00\x70\x0b\x00" + struct.pack("<HHHHHHHHI", number, 0, 0x7000, number, 1, 0, len(data) + 4, 0, number) + bytes(4) + data
             else:
                 body = b"\x00\x70\x08\x00" + struct.pack("<H", number) + bytes(10) + struct.pack("<HHI", len(data), 0, 77) + data
@@ -190,7 +211,7 @@ class FakeTutk:
             self.mode = value
             self.send(1614, struct.pack("<3i", 0, value, 0))
         elif kind in (1617, 1619):
-            pairs = [(2, 0), (1, 1), (0, 2)]
+            pairs = [(1, 0), (1, 1), (0, 2)]
             head = struct.pack("<2i", self.mode if kind == 1617 else 8, len(pairs))
             self.send(kind + 1, head + b"".join(struct.pack("<2i", *pair) for pair in pairs) + bytes(180))
         elif kind == 0x1FF:
@@ -242,10 +263,11 @@ class FakeTutk:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=32761)
-    parser.add_argument("--protocol", type=int, default=0x12)
+    parser.add_argument("--protocol", type=int, default=23)
+    parser.add_argument("--style", choices=("classic", "modern", "extended"), default="modern")
     parser.add_argument("--password", default="123456")
     options = parser.parse_args()
-    camera = FakeTutk(options.port, options.protocol, options.password)
+    camera = FakeTutk(options.port, options.protocol, options.password, options.style)
     camera.start()
     print(f"port {camera.port}", flush=True)
     while True:

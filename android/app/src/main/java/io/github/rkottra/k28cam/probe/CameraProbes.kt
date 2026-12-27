@@ -76,6 +76,7 @@ class CameraProbes(
     private val valueLists: Map<String, List<String>> by lazy { lists(text(LANGUAGE_FOLDER + "zh-EN.xml")) }
 
     private var link: TutkControlLink? = null
+    private var controlLog = ControlLog()
     private var mode: Int? = null
     private val frames = ArrayList<Pair<Long, TutkFrame>>()
 
@@ -98,6 +99,7 @@ class CameraProbes(
         Probe("http.parallel", ProbeGroup.FILES, R.string.probe_http_parallel, ::parallelRequests),
         Probe("http.speed", ProbeGroup.FILES, R.string.probe_http_speed, ::speed),
         Probe("http.listing", ProbeGroup.FILES, R.string.probe_http_listing, ::listing),
+        Probe("http.system", ProbeGroup.FILES, R.string.probe_http_system, ::system),
         Probe("http.api", ProbeGroup.FILES, R.string.probe_http_api, ::httpApi),
 
         Probe("video.previews", ProbeGroup.VIDEO, R.string.probe_video_previews, ::previews),
@@ -121,6 +123,8 @@ class CameraProbes(
         Probe("tutk.system_settings", ProbeGroup.CONTROL, R.string.probe_tutk_system_settings) {
             settings(1619, 1620, 8, "system_setting_keys")
         },
+
+        Probe("tutk.log", ProbeGroup.CONTROL, R.string.probe_tutk_log) { info(controlLog.lines.takeLast(30).joinToString(" / ")) },
 
         Probe("live.start", ProbeGroup.LIVE, R.string.probe_live_start, ::liveVideo),
         Probe("live.format", ProbeGroup.LIVE, R.string.probe_live_format, ::liveFormat),
@@ -254,6 +258,16 @@ class CameraProbes(
         return ProbeResult(if (results.values.any { it == 200 }) ProbeState.YES else ProbeState.NO, results.entries.joinToString { "${it.key} ${it.value}" })
     }
 
+    /** A kiszolgáló a kamera rendszerfájljait is kiadja. A hálózati táblákból látszik, milyen portokon figyel. */
+    private fun system(): ProbeResult {
+        val results = listOf("/proc/version", "/proc/net/udp", "/proc/net/tcp", "/proc/meminfo", "/etc/os-release", "/etc/openwrt_release")
+            .associateWith { path ->
+                runCatching { text(path).lines().filter { "serial" !in it.lowercase() }.joinToString("~").replace(Regex("\\s+"), " ").take(700) }
+                    .getOrElse { it.message.orEmpty().take(60) }
+            }
+        return info(results.entries.joinToString("; ") { "${it.key}: ${it.value}" })
+    }
+
     /** A rokon V316_H típus lekérdezései. Csak ez a négy kód mehet ki, mind olvasó. */
     private fun httpApi(): ProbeResult {
         val results = listOf(2003, 2004, 2005, 2024).associateWith { code ->
@@ -381,6 +395,7 @@ class CameraProbes(
 
     private fun connectControl(): ProbeResult {
         val log = ControlLog()
+        controlLog = log
         val created = TutkControlLink(
             host, options.tutkPort, profile.timeoutSeconds, options.tutkUser, options.tutkPassword, log,
             newSocket = { DatagramSocket().also(network::bindSocket) },
@@ -390,7 +405,7 @@ class CameraProbes(
         return try {
             created.connect()
             link = created
-            ProbeResult(ProbeState.YES, "protocol ${created.version}")
+            ProbeResult(ProbeState.YES, "protocol ${created.version}; " + log.lines.takeLast(3).joinToString(" / "))
         } catch (e: Exception) {
             created.close()
             ProbeResult(ProbeState.NO, "${e.message}; " + log.lines.takeLast(12).joinToString(" / "))
@@ -417,7 +432,7 @@ class CameraProbes(
         return settings(1617, 1618, current, list)
     }
 
-    /** A válasz érték és sorszám párokból áll. A sorszám a beállításlistában, az érték a feliratok közt mutat helyet. */
+    /** A válasz érték és sorszám párokból áll. A sorszám a beállításlistában, az érték a feliratok közt mutat helyet. Az első felirat a cím. */
     private fun settings(request: Int, answer: Int, value: Int, list: String): ProbeResult {
         val payload = ByteBuffer.allocate(36).order(ByteOrder.LITTLE_ENDIAN).putInt(0, value).array()
         val reply = ask(request, answer, payload) ?: return unanswered()
@@ -427,7 +442,7 @@ class CameraProbes(
             val chosen = reply.int(8 + i * 8) ?: return@mapNotNull null
             val index = reply.int(12 + i * 8) ?: return@mapNotNull null
             val key = keys.getOrNull(index)
-            val label = key?.let { runCatching { valueLists[it] }.getOrNull()?.getOrNull(chosen) }
+            val label = key?.let { runCatching { valueLists[it] }.getOrNull()?.getOrNull(chosen + 1) }
             "$index:${key ?: "?"}=$chosen" + if (label == null) "" else " ($label)"
         }
         return ProbeResult(ProbeState.YES, "$list: ${pairs.joinToString()}; ${reply.payload.size} B")
@@ -619,7 +634,7 @@ class CameraProbes(
         // A felvételi mód száma szerint. A setting_keys.xml sorrendje ettől eltér.
         val MODE_LISTS = listOf(
             "record_normal", "record_slow", "record_loop", "record_timelapse", "photo_normal", "photo_auto", "photo_burst", "photo_time",
-        )
+        ).map { "${it}_setting_keys" }
 
         const val UPNP = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"
         const val ONVIF = """<?xml version="1.0" encoding="utf-8"?><e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" """ +

@@ -32,8 +32,8 @@ class TutkTest {
     @After
     fun stop() = closing.forEach { it.close() }
 
-    private fun startCamera(protocol: Int): Int {
-        val process = ProcessBuilder("python3", "-m", "tests.fake_tutk", "--port", "0", "--protocol", "$protocol")
+    private fun startCamera(style: String): Int {
+        val process = ProcessBuilder("python3", "-m", "tests.fake_tutk", "--port", "0", "--style", style)
             .directory(File("../..")).redirectErrorStream(true).start()
         closing += AutoCloseable { process.destroy() }
         val lines = process.inputStream.bufferedReader()
@@ -82,13 +82,16 @@ class TutkTest {
     }
 
     @Test
-    fun controlsAnOlderCamera() = controls(protocol = 0x12)
+    fun controlsAnOlderCamera() = controls("classic")
 
     @Test
-    fun controlsANewerCamera() = controls(protocol = 0x19)
+    fun controlsANewerCamera() = controls("modern")
 
-    private fun controls(protocol: Int) {
-        val control = connect(startCamera(protocol))
+    @Test
+    fun findsTheRightFormatByItself() = controls("extended")
+
+    private fun controls(style: String) {
+        val control = connect(startCamera(style))
         until("állapot") { state.canPress }
         assertEquals(CameraMode.VIDEO, state.mode)
         assertEquals(76, state.battery)
@@ -111,14 +114,14 @@ class TutkTest {
     }
 
     @Test
-    fun receivesTheLivePictureFromAnOlderCamera() = receivesLivePicture(0x12)
+    fun receivesTheLivePictureFromAnOlderCamera() = receivesLivePicture("classic")
 
     @Test
-    fun receivesTheLivePictureFromANewerCamera() = receivesLivePicture(0x19)
+    fun receivesTheLivePictureFromANewerCamera() = receivesLivePicture("modern")
 
-    private fun receivesLivePicture(protocol: Int) {
+    private fun receivesLivePicture(style: String) {
         val frames = mutableListOf<TutkFrame>()
-        val link = TutkControlLink("127.0.0.1", startCamera(protocol), 5.0, "admin", "123456", log, { DatagramSocket() }, onFrame = { frames.add(it) })
+        val link = TutkControlLink("127.0.0.1", startCamera(style), 5.0, "admin", "123456", log, { DatagramSocket() }, onFrame = { frames.add(it) })
             .also(closing::add)
         link.connect()
         link.send(0x1FF, ByteArray(8))
@@ -135,8 +138,8 @@ class TutkTest {
 
     @Test
     fun explainsAWrongPasswordAndAMissingCamera() {
-        connect(startCamera(0x12), password = "rossz", timeout = 1.5)
-        until("bejelentkezés") { problem?.problem == Problem.CONTROL_LOGIN }
+        connect(startCamera("modern"), password = "rossz", timeout = 1.5)
+        until("bejelentkezés", 20) { problem?.problem == Problem.CONTROL_LOGIN }
         problem = null
         connect(DatagramSocket().use { it.localPort }, timeout = 1.0)
         until("nincs kamera") { problem?.problem == Problem.CONTROL_PORT }
@@ -144,13 +147,16 @@ class TutkTest {
 
     @Test
     fun aSecondConnectionWorksAfterTheFirst() {
-        val port = startCamera(0x12)
-        val first = connect(port)
-        until("első") { state.ready }
-        first.close()
-        state = ControlState()
-        connect(port)
-        until("második") { state.ready }
+        val port = startCamera("modern")
+        // Elköszönés nélkül a kamera fél percig foglalt maradna.
+        repeat(3) { round ->
+            val control = connect(port)
+            until("${round + 1}. kapcsolat") { state.ready }
+            control.close()
+            until("elköszönés") { commands.count { it == "elköszönt" } == round + 1 }
+            state = ControlState()
+        }
         assertNull(problem)
+        assertTrue("foglalt" !in commands)
     }
 }

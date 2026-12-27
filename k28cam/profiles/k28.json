@@ -24,7 +24,7 @@
     "path_column": "file",
     "media_prefixes": ["/file/media/", "/"],
     "thumbnail_path": "/mnt/extsd/DCIM/.thumb/{name}{suffix}.thm",
-    "thumbnail_suffixes": { "100MEDIA": "a", "101MEDIA": "b", "102MEDIA": "c" },
+    "photo_thumbnail_path": "/mnt/extsd/DCIM/.thumb/{name}.jpg",
     "preview_video_path": "/mnt/extsd/DCIM/.thumb/{name}.sec",
     "mode_column": "mode",
     "original_first_modes": [1, 3],

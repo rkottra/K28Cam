@@ -115,9 +115,9 @@ class CoreTest {
         val options = k28.parsedOptions()
         // Ez az út egy valódi K28-on működött.
         assertEquals("/file/media//mnt/extsd/DCIM/100MEDIA/ANMP0006.jpg", options.urlPathsFor(photo.path).first())
-        assertEquals("/mnt/extsd/DCIM/.thumb/ANMP0006a.thm", options.thumbnailFor(photo))
+        assertEquals("/mnt/extsd/DCIM/.thumb/ANMP0006.jpg", options.thumbnailFor(photo))
         assertEquals("/mnt/extsd/DCIM/.thumb/VID_0001.thm", options.thumbnailFor(video))
-        assertEquals("/mnt/extsd/DCIM/.thumb/X1b.thm", options.thumbnailFor(MediaItem("/mnt/extsd/DCIM/101MEDIA/X1.jpg")))
+        assertEquals("/mnt/extsd/DCIM/.thumb/X1.jpg", options.thumbnailFor(MediaItem("/mnt/extsd/DCIM/101MEDIA/X1.jpg")))
     }
 
     @Test

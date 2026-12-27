@@ -82,6 +82,7 @@ class Options(text: String) {
     val pathColumn: Any = json.opt("path_column") ?: 2
 
     private val thumbnailPath: String = json.optString("thumbnail_path")
+    private val photoThumbnailPath: String = json.optString("photo_thumbnail_path")
     private val thumbnailSuffixes: Map<String, String> =
         json.optJSONObject("thumbnail_suffixes")?.let { map ->
             map.keys().asSequence().associateWith { map.optString(it) }
@@ -125,6 +126,9 @@ class Options(text: String) {
 
     /** A bélyegkép helye a kamerán, vagy null, ha a profil nem ad meg ilyet. */
     fun thumbnailFor(item: MediaItem): String? {
+        if (item.isPhoto && photoThumbnailPath.isNotEmpty()) {
+            return photoThumbnailPath.replace("{name}", item.name.substringBeforeLast('.'))
+        }
         if (thumbnailPath.isEmpty()) return null
         val folder = item.path.substringBeforeLast('/', "").substringAfterLast('/')
         val suffix = if (item.isPhoto) thumbnailSuffixes[folder].orEmpty() else ""

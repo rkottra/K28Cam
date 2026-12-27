@@ -24,6 +24,11 @@ internal class TutkMedia {
         private set
     var previousChunk = 0
 
+    /** Más üzenet is viheti tovább a nyugtázandó sorszámot. */
+    fun seen(number: Int) {
+        lastChunk = number
+    }
+
     private val early = HashMap<Int, ByteArray>()
     private var expected = 0
 
