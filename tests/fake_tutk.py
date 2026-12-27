@@ -72,7 +72,9 @@ class FakeTutk:
         self.ready_at, self.heard = time.monotonic() + 0.3, time.monotonic()
         self.wrong = 0
         self.sid = bytes(16)
-        self.number, self.packets = 0, [0, 0]
+        self.number, self.packets = -1, [0, 0]
+        self.outbox: list[tuple[int, bytes]] = []
+        self.sent_at = 0.0
         self.unanswered: dict[int, bytes] = {}
         self.seen: set[int] = set()
         self.dropped = False
@@ -163,6 +165,9 @@ class FakeTutk:
         elif command == b"\x00\x70":
             if self.style == "extended" or self.modern != (body[8:10] == b"\x00\x70"):
                 return  # más formájú parancsot nem ért
+            if self.unanswered and time.monotonic() - self.sent_at > 1:
+                print("elakadt", flush=True)
+                return  # a valódi kamera is elhallgat, ha nem kap nyugtát
             number = struct.unpack_from("<H", body, 4)[0]
             if not self.dropped:
                 self.dropped = True  # az első parancs „elvész”, a kliensnek ismételnie kell
@@ -172,8 +177,13 @@ class FakeTutk:
             self.command(number, struct.unpack_from("<I", body, at)[0], body[at + 4:])
         elif command == b"\x00\x71":
             self.unanswered.pop(struct.unpack_from("<H", body, 4)[0], None)
+            self.next()
         elif command == b"\x09\x00":
-            self.unanswered.clear()
+            # A nyugta az utoljára megkapott üzenet sorszáma, 0xffff: még semmi.
+            seen = struct.unpack_from("<H", body, 12)[0]
+            for number in [n for n in self.unanswered if seen != 0xFFFF and n <= seen]:
+                del self.unanswered[number]
+            self.next()
 
     # --- Vezérlés ---
 
@@ -195,8 +205,15 @@ class FakeTutk:
                 body = b"\x00\x70\x0b\x00" + struct.pack("<HHHHHHHHI", number, 0, 0x7000, number, 1, 0, len(data) + 4, 0, number) + bytes(4) + data
             else:
                 body = b"\x00\x70\x08\x00" + struct.pack("<H", number) + bytes(10) + struct.pack("<HHI", len(data), 0, 77) + data
-            self.unanswered[number] = self.packet(0, body)
-            self.transmit(self.unanswered[number])
+            self.outbox.append((number, self.packet(0, body)))
+            self.next()
+
+    def next(self) -> None:
+        """Egyszerre egy üzenet van úton, a következő csak a nyugta után megy."""
+        if self.outbox and not self.unanswered:
+            number, packet = self.outbox.pop(0)
+            self.unanswered[number], self.sent_at = packet, time.monotonic()
+            self.transmit(packet)
 
     def event(self, state: int, value: int = 0) -> None:
         self.send(1638, struct.pack("<3i", state, value, 0))
@@ -256,7 +273,7 @@ class FakeTutk:
         second = 0
         while self.recording and self.client == client:
             self.event(6, second)
-            time.sleep(1)
+            time.sleep(0.25 if self.mode == 1 else 1)  # a lassított film ideje gyorsabban telik
             second += 1
 
 

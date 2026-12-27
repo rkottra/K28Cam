@@ -113,6 +113,21 @@ class TutkTest {
         assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
     }
 
+    /** A valódi K28 a 13. üzenete után elhallgatott, mert rossz sorszámot kapott vissza. */
+    @Test
+    fun aLongRecordingCanBeStopped() {
+        val control = connect(startCamera("modern"))
+        until("állapot") { state.canPress }
+        control.changeMode(CameraMode.SLOW_MOTION)
+        until("mód") { state.mode == CameraMode.SLOW_MOTION && !state.busy }
+        control.press()
+        until("hosszú felvétel", 20) { state.running && (state.seconds ?: 0) >= 40 }
+        control.press()
+        until("vége") { !state.running && state.finished == 1 }
+        assertNull(problem)
+        assertTrue("elakadt" !in commands)
+    }
+
     @Test
     fun receivesTheLivePictureFromAnOlderCamera() = receivesLivePicture("classic")
 

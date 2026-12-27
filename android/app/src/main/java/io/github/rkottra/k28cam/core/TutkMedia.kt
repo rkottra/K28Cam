@@ -20,9 +20,9 @@ internal class TutkMedia {
     private var nextChunk = 0
 
     // Az új protokoll nyugtáihoz.
-    var lastChunk = 0
+    var lastChunk = 0xffff
         private set
-    var previousChunk = 0
+    var previousChunk = 0xffff
 
     /** Más üzenet is viheti tovább a nyugtázandó sorszámot. */
     fun seen(number: Int) {

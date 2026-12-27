@@ -19,6 +19,7 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 ### Javítva
 
+- TUTK: az app a kamera üzeneteinek valódi sorszámát igazolja vissza. Eddig a 13. üzenet után a kamera elhallgatott, ezért a felvétel leállítása hibával ért véget.
 - TUTK: a bejelentkezés szükség esetén tiszta kapcsolattal ismétlődik, az app kilépéskor elköszön a kamerától, és a parancsok három ismert formája közül magától megkeresi azt, amelyiket a kamera nyugtázza.
 - A fotók bélyegképei a K28-on `.jpg` kiterjesztésűek, ezért nem kell többször próbálkozni.
 - Kameratesztek: a beállítások neve és felirata helyes, a kapcsolat naplója is látszik.

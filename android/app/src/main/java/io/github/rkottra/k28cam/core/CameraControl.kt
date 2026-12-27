@@ -132,8 +132,9 @@ class CameraControl(
         while (!closed) {
             active.receive()?.let(::handle)
             val time = now()
-            val (busy, expired, refresh) = synchronized(lock) {
-                Triple(state.busy, state.busy && time > busyUntil, refreshAt in 1..time)
+            // Felvétel közben a kamera magától jelzi az időt, a lekérdezés csak a leállítás útjában lenne.
+            val (occupied, expired, refresh) = synchronized(lock) {
+                Triple(state.busy || state.running, state.busy && time > busyUntil, refreshAt in 1..time)
             }
             if (expired) {
                 val silent = synchronized(lock) { !answered }
@@ -145,7 +146,7 @@ class CameraControl(
                 send(Command.STATUS)
                 send(Command.CARD, valueAt4(0))
                 polled = time
-            } else if (!busy && time - polled > POLL_MS) {
+            } else if (!occupied && time - polled > POLL_MS) {
                 send(Command.STATUS)
                 polled = time
             }
