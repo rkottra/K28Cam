@@ -217,7 +217,7 @@ class AppTest {
             "tutk.mode_settings", "tutk.system_settings", "live.start", "phone.h264", "port.tcp",
         )
         assertEquals(expected.associateWith { "YES" }, states.filterKeys { it in expected })
-        for (measured in listOf("video.normal", "video.slow", "live.format", "http.speed")) assertEquals(measured, "INFO", states[measured])
+        for (measured in listOf("video.newest", "video.normal", "video.slow", "live.format", "http.speed")) assertEquals(measured, "INFO", states[measured])
         assertEquals(emptyList<String>(), states.filterValues { it == "ERROR" }.keys.toList())
         assertEquals(false, "K28FAKE" in report || "123456" in report)
     }

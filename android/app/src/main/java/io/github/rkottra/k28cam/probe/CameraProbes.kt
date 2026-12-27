@@ -101,6 +101,8 @@ class CameraProbes(
         Probe("http.api", ProbeGroup.FILES, R.string.probe_http_api, ::httpApi),
 
         Probe("video.previews", ProbeGroup.VIDEO, R.string.probe_video_previews, ::previews),
+        Probe("video.photo_thumbnail", ProbeGroup.VIDEO, R.string.probe_video_photo_thumbnail, ::photoThumbnail),
+        Probe("video.newest", ProbeGroup.VIDEO, R.string.probe_video_newest) { video(media.firstOrNull { !it.isPhoto }) },
         Probe("video.normal", ProbeGroup.VIDEO, R.string.probe_video_normal) { video(0) },
         Probe("video.slow", ProbeGroup.VIDEO, R.string.probe_video_slow) { video(1) },
         Probe("video.loop", ProbeGroup.VIDEO, R.string.probe_video_loop) { video(2) },
@@ -211,7 +213,7 @@ class CameraProbes(
 
     private fun range(): ProbeResult {
         val item = media.firstOrNull() ?: return skipped("no media")
-        val (code, headers) = raw(mediaPath(item), "bytes=100-199")
+        val (code, headers) = raw(mediaPath(item), "bytes=100-")
         return ProbeResult(if (code == 206) ProbeState.YES else ProbeState.NO, "$code; $headers")
     }
 
@@ -271,14 +273,32 @@ class CameraProbes(
         return if (results.isEmpty()) skipped("no media") else info(results.joinToString("; "))
     }
 
+    /** Milyen néven van meg egy fotó bélyegképe. A kamera a szokásos névre 404-et adott. */
+    private fun photoThumbnail(): ProbeResult {
+        val item = media.firstOrNull { it.isPhoto } ?: return skipped("no photo")
+        val name = item.name.substringBeforeLast('.')
+        val folder = item.path.substringBeforeLast('/')
+        val root = folder.substringBeforeLast('/')
+        val candidates = listOf("$root/.thumb", folder, "$folder/.thumb").flatMap { place ->
+            listOf("", "a", "b", "c", "_thm").flatMap { suffix -> listOf("thm", "THM", "jpg").map { "$place/$name$suffix.$it" } }
+        } - item.path
+        val found = candidates.filter { exists(it) }
+        return ProbeResult(if (found.isEmpty()) ProbeState.NO else ProbeState.YES, "found: $found; checked ${candidates.size} names")
+    }
+
     /** Az eredeti és az előnézet összevetése. A képkockaszám és a hossz megmutatja, melyik lassított. */
     private fun video(mode: Int): ProbeResult {
         val item = media.firstOrNull { !it.isPhoto && it.mode == mode } ?: return skipped("no video with mode $mode")
+        return video(item)
+    }
+
+    private fun video(item: MediaItem?): ProbeResult {
+        if (item == null) return skipped("no video")
         val versions = options.playableVersionsOf(item).sortedBy { it.isPreview }.map { version ->
             (if (version.isPreview) "preview" else "original") + ": " +
                 runCatching { describe(version.path) }.getOrElse { it.message ?: it.javaClass.simpleName }
         }
-        return info("${item.name}; " + versions.joinToString("; "))
+        return info("${item.name}, mode=${item.mode}; " + versions.joinToString("; "))
     }
 
     private fun describe(path: String): String = RemoteMedia(client, path).use { source ->

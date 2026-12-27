@@ -41,6 +41,8 @@
     <string name="probe_http_listing">Mappák böngészése</string>
     <string name="probe_http_api">A rokon kamerák HTTP-vezérlése</string>
     <string name="probe_video_previews">Bélyegképek és előnézetek</string>
+    <string name="probe_video_photo_thumbnail">Egy fotó bélyegképe</string>
+    <string name="probe_video_newest">Legújabb videó: eredeti és előnézet</string>
     <string name="probe_video_normal">Normál videó: eredeti és előnézet</string>
     <string name="probe_video_slow">Lassított: eredeti és előnézet</string>
     <string name="probe_video_loop">Hurok: eredeti és előnézet</string>

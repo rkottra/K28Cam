@@ -41,6 +41,8 @@
     <string name="probe_http_listing">Folder listing</string>
     <string name="probe_http_api">HTTP control of related cameras</string>
     <string name="probe_video_previews">Thumbnails and previews</string>
+    <string name="probe_video_photo_thumbnail">Thumbnail of a photo</string>
+    <string name="probe_video_newest">Newest video: original and preview</string>
     <string name="probe_video_normal">Normal video: original and preview</string>
     <string name="probe_video_slow">Slow motion: original and preview</string>
     <string name="probe_video_loop">Loop: original and preview</string>
