@@ -58,7 +58,7 @@ def camera_files() -> dict[str, bytes]:
     files = default_files()
     language = "/usr/share/minigui/res/lang/"
     files[language + "setting_keys.xml"] = (
-        '<resources><string-array name="record_normal_setting_keys"><item>ml_record_resolution</item><item>ml_record_eis</item><item>ml_record_audio</item></string-array>'
+        '<resources><string-array name="record_normal_setting_keys"><item>ml_record_resolution</item><item>ml_record_eis</item><item>ml_record_audio</item><item>ml_device_motor</item></string-array>'
         '<string-array name="system_setting_keys"><item>ml_device_beep</item><item>ml_device_language</item><item>ml_device_format</item></string-array></resources>'
     ).encode()
     files[language + "zh-EN.xml"] = (

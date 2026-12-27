@@ -55,7 +55,7 @@ class LiveDecoder(
         while (!closed) {
             try {
                 val next = queue.poll(5, TimeUnit.MILLISECONDS)
-                if (next != null) decode(next.frame, pace.dueAt(next.frame.time * 1000, next.at))
+                if (next != null) decode(next.frame, pace.dueAt(next.frame.time, next.at))
                 draw()
             } catch (e: Exception) {
                 if (closed) break

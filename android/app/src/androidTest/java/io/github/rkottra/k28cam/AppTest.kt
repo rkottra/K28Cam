@@ -77,7 +77,9 @@ class AppTest {
         shot("hiba")
         val screen = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toString()
         Regex("""(text|content-desc|resource-id)="([^"]+)"""").findAll(screen).forEach { Log.d(LOG, "${it.groupValues[1]}: ${it.groupValues[2]}") }
+        Regex("""<node[^>]*checkable="true"[^>]*>""").findAll(screen).forEach { Log.d(LOG, it.value) }
         scenario.onActivity { activity ->
+            Log.d(LOG, "faceTracking=${ViewModelProvider(activity)[MainViewModel::class.java].state.value.faceTracking}")
             ViewModelProvider(activity)[MainViewModel::class.java].report().lines().forEach { Log.d(LOG, it) }
         }
         throw AssertionError(message)
@@ -193,6 +195,10 @@ class AppTest {
         await(By.text(text(R.string.battery_percent, 76)))
         await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
         shot("12-tavkioldo")
+
+        await(By.desc(text(R.string.face_tracking)).checked(false)).click()
+        await(By.desc(text(R.string.face_tracking)).checked(true))
+        shot("19-arckovetes")
 
         await(By.text(text(R.string.live_show))).click()
         await(By.desc(text(R.string.live_picture)))

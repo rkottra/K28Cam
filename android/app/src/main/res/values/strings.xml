@@ -132,6 +132,8 @@
     <string name="error_control_refused">The camera did not carry out the command.</string>
     <string name="hint_control">Close the camera\'s original app if it is running, then try again. Only one phone can control the camera at a time.</string>
     <string name="hint_control_refused">Check the card and the free space, and that the camera is not showing its menu.</string>
+    <string name="face_tracking">Face tracking</string>
+    <string name="face_tracking_help">The lens turns to follow a face. This changes the setting on the camera.</string>
     <string name="camera_settings">Camera settings</string>
     <string name="settings_general">General</string>
     <string name="settings_reading">Reading the settings\u2026</string>

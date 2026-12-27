@@ -39,7 +39,7 @@ data class ControlState(
 /**
  * A kamera távvezérlése. A [links] az üzenetek lehetséges útjai: sorban próbálja őket, és az elsőt használja, amelyik él.
  * Csak az itt felsorolt parancsokat tudja elküldeni: formázás, törlés, gyári visszaállítás és wifi-átnevezés
- * szándékosan nincs köztük. A beállításokat csak olvassa.
+ * szándékosan nincs köztük. A beállításokat csak olvassa, egyetlen kivétel az arckövetés kapcsolója.
  */
 class CameraControl(
     private val links: List<ControlLink>,
@@ -49,7 +49,7 @@ class CameraControl(
 
     private enum class Command(val request: Int, val reply: Int) {
         CARD(1607, 1608), MODE(1613, 1614), PHOTO(1632, 1633), RECORD(1634, 1635), STATUS(1636, 1637),
-        MODE_SETTINGS(1617, 1618), SYSTEM_SETTINGS(1619, 1620),
+        MODE_SETTINGS(1617, 1618), SYSTEM_SETTINGS(1619, 1620), CHANGE_SETTING(1615, 1616),
     }
 
     private val lock = Any()
@@ -64,6 +64,8 @@ class CameraControl(
     private var answered = true
     private var refreshAt = 0L
     private var requested = 0
+    /** Az arckövetés sorszáma és kért értéke, amíg a visszaolvasás meg nem erősíti. */
+    private var tracking: Pair<Int, Int>? = null
     /** Leállítás után egy elkésett időjelzés ne mutasson újra futó felvételt. */
     private var quietUntil = 0L
 
@@ -103,10 +105,24 @@ class CameraControl(
         send(Command.MODE, valueAt4(mode.code))
     }
 
-    /** Kiolvassa egy mód vagy a [SYSTEM_MODE] beállításait. Módosítani szándékosan nem tud. */
+    /** Kiolvassa egy mód vagy a [SYSTEM_MODE] beállításait. */
     fun readSettings(mode: Int) {
         val payload = ByteBuffer.allocate(36).order(ByteOrder.LITTLE_ENDIAN).putInt(0, mode).array()
         send(if (mode == SYSTEM_MODE) Command.SYSTEM_SETTINGS else Command.MODE_SETTINGS, payload)
+    }
+
+    /**
+     * Az arckövetés videó módban: a lencse elfordul az arc után. Az [index] a beállítás helye a videó mód listájában.
+     * A válasz után visszaolvassa az értéket, így mindig az látszik, ami a kamerán tényleg be van állítva.
+     */
+    fun setFaceTracking(on: Boolean, index: Int) {
+        val current = synchronized(lock) { state }
+        if (!current.ready || current.busy || current.running) return
+        val value = if (on) 1 else 0
+        synchronized(lock) { tracking = index to value }
+        begin(value)
+        val payload = ByteBuffer.allocate(76).order(ByteOrder.LITTLE_ENDIAN).putInt(CameraMode.VIDEO.code).putInt(value)
+        send(Command.CHANGE_SETTING, payload.put(FACE_TRACKING.toByteArray()).array())
     }
 
     /** Az élőkép indítása és leállítása. A képkockák a kapcsolat saját útján érkeznek. */
@@ -186,6 +202,13 @@ class CameraControl(
                     refreshAt = now() + 100
                 }
             }
+            Command.CHANGE_SETTING.reply -> {
+                synchronized(lock) {
+                    answered = true
+                    refreshAt = now() + 100
+                }
+                readSettings(CameraMode.VIDEO.code)
+            }
             Command.PHOTO.reply, Command.RECORD.reply -> onShutter(message)
             Command.MODE_SETTINGS.reply, Command.SYSTEM_SETTINGS.reply -> onSettings(message)
             EVENT -> onEvent(message)
@@ -202,6 +225,10 @@ class CameraControl(
             if (value == null || index == null) null else index to value
         }.toMap()
         update { it.copy(settings = it.settings + (mode to values)) }
+        if (mode != CameraMode.VIDEO.code) return
+        val wanted = synchronized(lock) { tracking.takeIf { answered }?.also { tracking = null } } ?: return
+        update { it.copy(busy = false) }
+        if (values[wanted.first] != wanted.second) onRefused()
     }
 
     private fun onStatus(message: ControlMessage) {
@@ -297,6 +324,7 @@ class CameraControl(
 
     companion object {
         const val SYSTEM_MODE = 8
+        const val FACE_TRACKING = "ml_device_motor"
 
         private const val LIVE_PREPARE = 0xFF
         private const val LIVE_START = 0x1FF

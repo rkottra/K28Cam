@@ -509,7 +509,7 @@ class CameraProbes(
         val keys = received.indices.filter { received[it].second.isKey }
         return ProbeResult(
             ProbeState.YES,
-            "${received.size} frames, %.1f fps, %.2f Mbit/s, key frames at $keys, after stop: ${frames.size - received.size}"
+            "${received.size} frames, %.1f fps, %.2f Mbit/s, key frames at $keys, after stop: ${frames.size - received.size}, ${active.pictureSummary()}, times ${received.take(4).map { it.second.time }} .. ${received.last().second.time}"
                 .format((received.size - 1) / seconds, bytes * 8 / 1e6 / seconds),
         )
     }

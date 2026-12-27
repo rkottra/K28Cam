@@ -109,11 +109,18 @@ class TutkTest {
         control.readSettings(CameraControl.SYSTEM_MODE)
         until("beállítások") { state.settings.size == 2 }
         assertEquals(mapOf(0 to 1, 1 to 1, 2 to 0), state.settings[CameraControl.SYSTEM_MODE])
+        for (on in listOf(true, false)) {
+            control.setFaceTracking(on, 3)
+            until("arckövetés: $on", 4) { state.settings[0]?.get(3) == (if (on) 1 else 0) && !state.busy }
+        }
         assertNull(problem)
 
         // Az elveszett és megismételt csomag ellenére minden parancs egyszer érkezett meg.
         val changing = commands.filter { it.startsWith("parancs") }.map { it.split(" ")[1].toInt() }.filter { it !in setOf(1636, 1607, 1617, 1619) }
-        assertEquals(listOf(1634, 1634, 1613, 1632), changing)
+        assertEquals(listOf(1634, 1634, 1613, 1632, 1615, 1615), changing)
+        // Mód, érték, majd a beállítás neve, összesen 76 bájton.
+        val key = "ml_device_motor".toByteArray().joinToString("") { "%02x".format(it) }
+        assertEquals("parancs 1615 0000000001000000" + key.padEnd(136, '0'), commands.first { it.startsWith("parancs 1615") })
         assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
     }
 
@@ -156,6 +163,8 @@ class TutkTest {
             assertEquals(i % 15 == 0, frame.isKey)
             assertEquals(78, frame.codec)
         }
+        // Az utánzott kamera minden 23. csomagot „elveszít”, és csak kérésre küldi el.
+        if (style != "classic") assertTrue(link.pictureSummary(), link.pictureSummary().endsWith(": 0") && "csomag: 0" !in link.pictureSummary())
     }
 
     @Test
