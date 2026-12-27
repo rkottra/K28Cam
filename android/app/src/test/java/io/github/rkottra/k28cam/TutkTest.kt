@@ -111,7 +111,7 @@ class TutkTest {
         assertEquals(mapOf(0 to 1, 1 to 1, 2 to 0), state.settings[CameraControl.SYSTEM_MODE])
         for (on in listOf(true, false)) {
             control.setFaceTracking(on, 3)
-            until("arckövetés: $on") { state.settings[0]?.get(3) == (if (on) 1 else 0) && !state.busy }
+            until("arckövetés: $on", 4) { state.settings[0]?.get(3) == (if (on) 1 else 0) && !state.busy }
         }
         assertNull(problem)
 

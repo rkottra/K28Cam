@@ -227,6 +227,7 @@ class CameraControl(
         update { it.copy(settings = it.settings + (mode to values)) }
         if (mode != CameraMode.VIDEO.code) return
         val wanted = synchronized(lock) { tracking.takeIf { answered }?.also { tracking = null } } ?: return
+        update { it.copy(busy = false) }
         if (values[wanted.first] != wanted.second) onRefused()
     }
 
