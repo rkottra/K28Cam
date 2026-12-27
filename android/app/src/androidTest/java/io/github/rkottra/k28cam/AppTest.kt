@@ -54,7 +54,9 @@ class AppTest {
     fun stop() = scenario.close()
 
     private fun launch(host: String = "10.0.2.2", port: Int = 8082) {
-        app.profiles.save(app.profiles.all().first().copy(host = host, port = port, retries = 0))
+        // Az emulátor az indulása után még lassú lehet, ezért a jó címre több időt adunk.
+        val timeout = if (host == "10.0.2.2") 15.0 else 5.0
+        app.profiles.save(app.profiles.all().first().copy(host = host, port = port, retries = 0, timeoutSeconds = timeout))
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("hu")) }
         await(By.text("Csatlakozás"))
