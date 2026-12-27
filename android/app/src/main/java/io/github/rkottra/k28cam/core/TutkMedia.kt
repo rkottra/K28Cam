@@ -1,0 +1,110 @@
+package io.github.rkottra.k28cam.core
+
+import java.io.ByteArrayOutputStream
+
+/*
+ * A képkockák összerakása a go2rtc projekt nyilvános megvalósítását követi, MIT licenc. Lásd: THIRD_PARTY.md.
+ */
+
+/** Egy teljes képkocka. Az [info] a TUTK leíró fejléce, a [data] a tömörített kép. */
+class TutkFrame(val info: ByteArray, val data: ByteArray) {
+    /** 78: H.264, 80: H.265. */
+    val codec: Int get() = if (info.size < 2) -1 else info.shortLe(0)
+    val isKey: Boolean get() = info.size > 2 && info[2].toInt() == 1
+}
+
+/** A több csomagban érkező képkockákat rakja össze. A hiányos képkockát eldobja. */
+internal class TutkMedia {
+    private val buffer = ByteArrayOutputStream()
+    private var frame = -1
+    private var nextChunk = 0
+
+    // Az új protokoll nyugtáihoz.
+    var lastChunk = 0
+        private set
+    var previousChunk = 0
+
+    private val early = HashMap<Int, ByteArray>()
+    private var expected = 0
+
+    fun classic(body: ByteArray): TutkFrame? {
+        val infoSize = body.shortLe(14)
+        if (body[1].toInt() == 4) {
+            if (body.size < 24 + infoSize) return null
+            return TutkFrame(body.copyOfRange(24, 24 + infoSize), body.copyOfRange(24 + infoSize, body.size))
+        }
+        val number = body.shortLe(4)
+        val chunk = body.shortLe(12)
+        val dataSize = body.intLe(8)
+        if (dataSize < 0 || dataSize > MAX_FRAME) return null
+        if (chunk == 0) {
+            buffer.reset()
+            frame = number
+            nextChunk = 0
+        } else if (number != frame || chunk != nextChunk) {
+            frame = -1
+            return null
+        }
+        buffer.write(body, 24, body.size - 24)
+        nextChunk++
+        val total = dataSize + infoSize
+        if (buffer.size() < total) return null
+        frame = -1
+        if (buffer.size() != total) return null
+        val all = buffer.toByteArray()
+        return TutkFrame(all.copyOfRange(dataSize, total), all.copyOf(dataSize))
+    }
+
+    /** A csomagokat sorba rendezi. Az [onFrameEnd] minden képkocka végén meghívódik, hiányosnál nullal. */
+    fun modern(body: ByteArray, onFrameEnd: (TutkFrame?) -> Unit) {
+        val number = chunkNumber(body) ?: return
+        if (number != expected) {
+            // A régebbi csomag ismétlés, az újabbat félretesszük, amíg a hiányzó meg nem jön.
+            if (((number - expected) and 0xffff) < 0x8000) early[number] = body
+            if (early.size < REORDER) return
+            while (expected !in early) expected = (expected + 1) and 0xffff
+        } else {
+            early[number] = body
+        }
+        while (true) {
+            val next = early.remove(expected) ?: return
+            chunk(next, expected, onFrameEnd)
+            expected = (expected + 1) and 0xffff
+        }
+    }
+
+    private fun headerOf(body: ByteArray) = if (body[1].toInt() and 0b1000 == 0) 8 else 16
+
+    private fun chunkNumber(body: ByteArray): Int? {
+        val at = headerOf(body)
+        return if (body.size < at + 20) null else body.shortLe(at + 2)
+    }
+
+    private fun chunk(body: ByteArray, number: Int, onFrameEnd: (TutkFrame?) -> Unit) {
+        val at = headerOf(body)
+        val isLast = body[1].toInt() and 1 != 0
+        if (body.shortLe(at + 6) == 0 || body.shortLe(at + 4) == 1) {
+            buffer.reset()
+            nextChunk = number
+        }
+        if (number != nextChunk || buffer.size() > MAX_FRAME) {
+            // Elveszett csomag: a képkocka hátralévő részét kihagyjuk.
+            nextChunk = -1
+            if (isLast) onFrameEnd(null)
+            return
+        }
+        buffer.write(body, at + 20, body.size - at - 20)
+        nextChunk = (number + 1) and 0xffff
+        if (!isLast) return
+        lastChunk = number
+        val all = buffer.toByteArray()
+        val dataSize = all.size - INFO_SIZE
+        onFrameEnd(if (dataSize <= 0) null else TutkFrame(all.copyOfRange(dataSize, all.size), all.copyOf(dataSize)))
+    }
+
+    private companion object {
+        const val MAX_FRAME = 8 * 1024 * 1024
+        const val REORDER = 5
+        const val INFO_SIZE = 32
+    }
+}

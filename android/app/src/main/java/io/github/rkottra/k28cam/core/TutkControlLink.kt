@@ -26,6 +26,8 @@ class TutkControlLink(
     private val newSocket: () -> DatagramSocket,
     /** További címek a kereséshez, például a hálózat körcíme. */
     private val searchHosts: List<String> = emptyList(),
+    /** Az élőkép képkockái, ha a kamera küld ilyet. */
+    private val onFrame: (TutkFrame) -> Unit = {},
 ) : ControlLink {
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var closed = false
@@ -42,6 +44,11 @@ class TutkControlLink(
     private var sentCommands = 0
     private var sentCounted = 0
     private var receivedCommand = 0
+    private val media = TutkMedia()
+
+    /** A kamera protokollja és SDK-változata, csatlakozás után. */
+    var version = ""
+        private set
 
     // Egyszerre egy parancs van úton, amíg a kamera nem nyugtázza.
     private class Pending(val type: Int, val packet: ByteArray, val number: Int, var sentAt: Long = 0, var tries: Int = 0)
@@ -68,7 +75,8 @@ class TutkControlLink(
         val reply = exchange({ it.isType(FOUND) && it.size >= 36 }, { listOf(hello(uid, DIRECT_SEARCH)) })
             ?: throw CameraException(Problem.CONTROL_PORT, host, "UDP $port")
         modern = (reply[2].toInt() and 0xff) >= MODERN_VERSION
-        log.note("TUTK protokoll ${reply[2].toInt() and 0xff}, ${if (reply.size >= 16) sdkOf(reply) else "?"}")
+        version = "${reply[2].toInt() and 0xff}, SDK ${sdkOf(reply)}"
+        log.note("TUTK protokoll $version")
 
         val started = exchange(
             { it.size >= 84 && it[8].toInt() == 8 && it[28].toInt() == 0 && it[29].toInt() in LOGIN_REPLIES },
@@ -205,6 +213,7 @@ class TutkControlLink(
                 if (body.size < 28 || !isNew(body.shortLe(4))) return null
                 return message(body, 24)
             }
+            0x0103, 0x0104 -> media.classic(body)?.let(onFrame)
             0x0071 -> if (synchronized(sendLock) { pending?.number } == body.shortLe(4)) acknowledge()
             0x0012 -> {
                 val ack = packet(24 + 20)
@@ -226,6 +235,10 @@ class TutkControlLink(
                     0x70 -> if (body.size >= 32 && isNew(body.shortLe(10))) return message(body, 28)
                     0x71 -> acknowledge()
                 }
+            }
+            0x03, 0x05, 0x07 -> media.modern(body) { frame ->
+                writeOn(0, counters())
+                frame?.let(onFrame)
             }
             0x09 -> if (synchronized(sendLock) { sentCommands } > body.shortLe(12)) acknowledge()
             0x0a -> {
@@ -374,6 +387,9 @@ class TutkControlLink(
         val packet = packet(24)
         packet.putBytes(28, 0x09, 0x00, 0x0b, 0x00)
         synchronized(sendLock) { packet.putShortLe(28 + 4, sentCommands++) }
+        packet.putShortLe(28 + 8, media.previousChunk)
+        packet.putShortLe(28 + 10, media.lastChunk)
+        media.previousChunk = media.lastChunk
         packet.putShortLe(28 + 12, receivedCommand)
         packet.putShortLe(28 + 18, counterNumber++)
         packet.putShortLe(28 + 20, clock())

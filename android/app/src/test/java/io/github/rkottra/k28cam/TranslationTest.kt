@@ -10,9 +10,11 @@ class TranslationTest {
     private val placeholder = Regex("""%\d\$[sd]""")
 
     private fun strings(folder: String): Map<String, String> {
-        val file = File("src/main/res/$folder/strings.xml")
-        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
-        return (0 until nodes.length).map { nodes.item(it) as Element }
+        val files = File("src/main/res/$folder").listFiles().orEmpty().filter { it.name.startsWith("strings") }
+        return files.flatMap { file ->
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
+            (0 until nodes.length).map { nodes.item(it) as Element }
+        }
             .filter { it.getAttribute("translatable") != "false" }
             .associate { it.getAttribute("name") to it.textContent }
     }

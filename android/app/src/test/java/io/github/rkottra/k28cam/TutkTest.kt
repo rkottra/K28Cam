@@ -8,6 +8,7 @@ import io.github.rkottra.k28cam.core.ControlState
 import io.github.rkottra.k28cam.core.Problem
 import io.github.rkottra.k28cam.core.TutkCodec
 import io.github.rkottra.k28cam.core.TutkControlLink
+import io.github.rkottra.k28cam.core.TutkFrame
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -107,6 +108,29 @@ class TutkTest {
         val changing = commands.filter { it.startsWith("parancs") }.map { it.split(" ")[1].toInt() }.filter { it !in setOf(1636, 1607) }
         assertEquals(listOf(1634, 1634, 1613, 1632), changing)
         assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
+    }
+
+    @Test
+    fun receivesTheLivePictureFromAnOlderCamera() = receivesLivePicture(0x12)
+
+    @Test
+    fun receivesTheLivePictureFromANewerCamera() = receivesLivePicture(0x19)
+
+    private fun receivesLivePicture(protocol: Int) {
+        val frames = mutableListOf<TutkFrame>()
+        val link = TutkControlLink("127.0.0.1", startCamera(protocol), 5.0, "admin", "123456", log, { DatagramSocket() }, onFrame = { frames.add(it) })
+            .also(closing::add)
+        link.connect()
+        link.send(0x1FF, ByteArray(8))
+        val until = System.nanoTime() + 4_000_000_000
+        while (System.nanoTime() < until && frames.size < 32) link.receive()
+        assertTrue("${frames.size}\n${log.lines.joinToString("\n")}", frames.size >= 32)
+        frames.forEachIndexed { i, frame ->
+            assertEquals(i % 15 == 0, frame.isKey)
+            assertEquals(78, frame.codec)
+            assertEquals(if (frame.isKey) 5021 else 705, frame.data.size)
+            assertEquals(0x55, frame.data.last().toInt())
+        }
     }
 
     @Test

@@ -56,6 +56,15 @@ def with_gap(video: bytes, size: int) -> bytes:
 
 def camera_files() -> dict[str, bytes]:
     files = default_files()
+    language = "/usr/share/minigui/res/lang/"
+    files[language + "setting_keys.xml"] = (
+        '<resources><string-array name="record_normal"><item>ml_record_resolution</item><item>ml_record_eis</item><item>ml_record_audio</item></string-array>'
+        '<string-array name="system_setting_keys"><item>ml_device_beep</item><item>ml_device_language</item><item>ml_device_format</item></string-array></resources>'
+    ).encode()
+    files[language + "zh-EN.xml"] = (
+        '<resources><string-array name="ml_record_resolution"><item>5K</item><item>4K</item><item>1080P</item></string-array>'
+        '<string-array name="ml_record_eis"><item>Off</item><item>On</item></string-array></resources>'
+    ).encode()
     rows = []
     for number in range(7):
         name = f"ANMP{number:04d}"

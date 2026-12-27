@@ -24,6 +24,7 @@ Az `android` mappában van, Kotlin és Jetpack Compose. A profilokat a `k28cam/p
 | `CameraDataSource.kt` | a videó olvasása a kameráról a lejátszónak |
 | `Gallery.kt` | mentés a telefon galériájába |
 | `MainViewModel.kt` | a képernyők állapota |
+| `probe/` | átmeneti Kameratesztek oldal; a csomag, a két `strings_probe.xml` és a rá mutató hivatkozások törlésével eltávolítható |
 | `ui/` | a felület |
 
 A GitHub Actions minden pull requestnél lefordítja, majd emulátoron, utánzott kamerával végigpróbálja.

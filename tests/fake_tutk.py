@@ -74,7 +74,7 @@ class FakeTutk:
         self.unanswered: dict[int, bytes] = {}
         self.seen: set[int] = set()
         self.dropped = False
-        self.mode, self.recording = 0, False
+        self.mode, self.recording, self.live_view = 0, False, False
 
     def start(self) -> None:
         for sock in (self.search, self.live):
@@ -189,6 +189,15 @@ class FakeTutk:
         elif kind == 1613:
             self.mode = value
             self.send(1614, struct.pack("<3i", 0, value, 0))
+        elif kind in (1617, 1619):
+            pairs = [(2, 0), (1, 1), (0, 2)]
+            head = struct.pack("<2i", self.mode if kind == 1617 else 8, len(pairs))
+            self.send(kind + 1, head + b"".join(struct.pack("<2i", *pair) for pair in pairs) + bytes(180))
+        elif kind == 0x1FF:
+            self.live_view = True
+            threading.Thread(target=self.stream, args=(self.client,), daemon=True).start()
+        elif kind == 0x2FF:
+            self.live_view = False
         elif kind == 1632:
             self.send(1633, struct.pack("<3i", 0, 0, 0))
             threading.Timer(0.7, self.event, (4,)).start()
@@ -199,6 +208,28 @@ class FakeTutk:
                 threading.Thread(target=self.count, args=(self.client,), daemon=True).start()
             else:
                 threading.Timer(0.3, self.event, (5,)).start()
+
+    def stream(self, client) -> None:
+        """Másodpercenként 15 képkocka, minden 15. teljes. A nagyok több csomagban mennek."""
+        number, chunk_number = 0, 0
+        while self.live_view and self.client == client:
+            key = number % 15 == 0
+            image = (b"\0\0\0\1\x67\x42\0\x1f" + b"\0\0\0\1\x68\xce\x3c\x80" + b"\0\0\0\1\x65" if key else b"\0\0\0\1\x41") + b"\x55" * (5000 if key else 700)
+            info = struct.pack("<HBBBBHII", 78, int(key), 0, 1, 0, 0, 0, number * 66)
+            info += bytes(16) if self.modern else b""
+            data = image + info
+            parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
+            with self.lock:
+                for i, part in enumerate(parts):
+                    if self.modern:
+                        last = i == len(parts) - 1
+                        body = struct.pack("<BBHHHHHHHHHII", 7, int(last), 11, chunk_number & 0xFFFF, 0, 7, chunk_number & 0xFFFF, len(parts), i, len(part), 0, number, number + 1) + part
+                        chunk_number += 1
+                    else:
+                        body = struct.pack("<BBHHHIHHHHI", 1, 3, 8, number & 0xFFFF, 0, len(image), i, len(info), len(part), 0, 1) + part
+                    self.transmit(self.packet(0, body))
+            number += 1
+            time.sleep(1 / 15)
 
     def count(self, client) -> None:
         second = 0

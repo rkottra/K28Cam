@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import io.github.rkottra.k28cam.probe.ProbeScreen
 import io.github.rkottra.k28cam.ui.ConnectScreen
 import io.github.rkottra.k28cam.ui.GalleryScreen
 import io.github.rkottra.k28cam.ui.K28CamTheme
@@ -25,7 +26,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by model.state.collectAsState()
             // Letöltés és távkioldás közben ne aludjon el a telefon, mert megszakadna a wifi.
-            val busy = state.download.running || state.screen == Screen.REMOTE
+            val busy = state.download.running || state.screen == Screen.REMOTE || state.screen == Screen.PROBES
             LaunchedEffect(busy) {
                 val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 if (busy) window.addFlags(flag) else window.clearFlags(flag)
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity() {
                     Screen.GALLERY -> GalleryScreen(state, model)
                     Screen.VIEWER -> state.viewed?.let { ViewerScreen(it, state, model) }
                     Screen.REMOTE -> RemoteScreen(state, model)
+                    Screen.PROBES -> ProbeScreen(state.profile, model::cameraNetwork, model::closeProbes)
                     Screen.SETTINGS -> SettingsScreen(state, model)
                 }
             }

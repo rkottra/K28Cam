@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ fun ConnectScreen(state: UiState, model: MainViewModel) {
             if (state.problem == null && !state.connecting) {
                 Text(stringResource(R.string.connect_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (!state.connecting) TextButton(model::openProbes) { Text(stringResource(R.string.probe_title)) }
         }
     }
 }

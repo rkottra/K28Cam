@@ -50,7 +50,7 @@ import kotlin.concurrent.thread
 
 enum class Step { NETWORK, CAMERA, MEDIA }
 enum class StepState { WAITING, RUNNING, DONE, FAILED }
-enum class Screen { CONNECT, GALLERY, VIEWER, REMOTE, SETTINGS }
+enum class Screen { CONNECT, GALLERY, VIEWER, REMOTE, PROBES, SETTINGS }
 
 data class DownloadState(
     val current: MediaItem? = null,
@@ -431,6 +431,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         control = null
         controlJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) { camera.close() }
+    }
+
+    // --- Kameratesztek (átmeneti oldal, lásd a probe csomagot) ---
+
+    fun openProbes() = mutableState.update { it.copy(screen = Screen.PROBES, problem = null) }
+
+    fun closeProbes() = mutableState.update { it.copy(screen = if (client == null) Screen.CONNECT else Screen.GALLERY) }
+
+    /** Az élő kapcsolat, vagy ha nincs ilyen, a kamera wifije. */
+    suspend fun cameraNetwork(): Pair<Network, String>? {
+        network?.let { return it to host }
+        val address = state.value.profile.host
+        return networks.candidates(address).firstOrNull { it.direct }?.let { it.network to address }
     }
 
     // --- Letöltés ---
