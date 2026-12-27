@@ -18,6 +18,10 @@ class SettingNames(listXml: String, labelXml: String) {
         }
     }
 
+    /** A beállítás sorszáma a mód listájában, vagy null, ha a kamera nem ismeri. */
+    fun indexOf(mode: Int, key: String): Int? =
+        LISTS.getOrNull(mode)?.let { lists["${it}_setting_keys"] }?.indexOf(key)?.takeIf { it >= 0 }
+
     private companion object {
         /** A felvételi mód száma szerint. A fájl sorrendje ettől eltér. */
         val LISTS = listOf(

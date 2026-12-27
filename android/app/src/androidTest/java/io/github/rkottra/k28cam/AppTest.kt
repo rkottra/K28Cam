@@ -194,6 +194,10 @@ class AppTest {
         await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
         shot("12-tavkioldo")
 
+        await(By.desc(text(R.string.face_tracking)).checked(false)).click()
+        await(By.desc(text(R.string.face_tracking)).checked(true))
+        shot("19-arckovetes")
+
         await(By.text(text(R.string.live_show))).click()
         await(By.desc(text(R.string.live_picture)))
         awaitVideo(LIVE_COLOR, await(By.desc(text(R.string.live_picture))).visibleBounds.let { it.left + it.width() / 3 to it.centerY() })

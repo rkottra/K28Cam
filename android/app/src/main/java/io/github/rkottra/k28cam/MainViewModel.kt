@@ -96,7 +96,12 @@ data class UiState(
     val live: LiveState = LiveState(),
     val settingNames: SettingNames? = null,
     val settingsOf: Int = CameraControl.SYSTEM_MODE,
-)
+) {
+    val trackingIndex: Int? get() = settingNames?.indexOf(CameraMode.VIDEO.code, CameraControl.FACE_TRACKING)
+
+    /** Null, ha a kamera nem tud arcot követni, vagy még nem ismert. */
+    val faceTracking: Boolean? get() = trackingIndex?.let { control.settings[CameraMode.VIDEO.code]?.get(it) }?.let { it == 1 }
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = (application as K28CamApp).profiles
@@ -394,6 +399,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A nevek a kamera fájljaiból jönnek, ezért csak egyszer kell őket letölteni. */
     fun readSettings(mode: Int) {
         mutableState.update { it.copy(settingsOf = mode) }
+        loadSettingNames()
+        command { it.readSettings(mode) }
+    }
+
+    /** Videó módban látszik az arckövetés kapcsolója, ehhez kell az aktuális érték. */
+    fun readFaceTracking() {
+        loadSettingNames()
+        val camera = control ?: return
+        viewModelScope.launch(Dispatchers.IO) { runCatching { camera.readSettings(CameraMode.VIDEO.code) } }
+    }
+
+    fun setFaceTracking(on: Boolean) {
+        val index = state.value.trackingIndex ?: return
+        command { it.setFaceTracking(on, index) }
+    }
+
+    private fun loadSettingNames() {
         val camera = client
         viewModelScope.launch {
             if (state.value.settingNames == null && camera != null) {
@@ -405,7 +427,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        command { it.readSettings(mode) }
     }
 
     private fun openControl(screen: Screen) {

@@ -64,6 +64,7 @@ class FakeTutk:
         self.live.bind(("127.0.0.1", 0))
         self.port = self.search.getsockname()[1]
         self.protocol, self.password = protocol, password.encode()
+        self.tracking = 0
         self.style, self.modern = style, style != "classic"
         self.lock = threading.RLock()
         self.sessions: dict = {}
@@ -238,8 +239,15 @@ class FakeTutk:
             self.send(1614, struct.pack("<3i", 0, value, 0))
         elif kind in (1617, 1619):
             pairs = [(1, 0), (1, 1), (0, 2)]
-            head = struct.pack("<2i", self.mode if kind == 1617 else 8, len(pairs))
+            asked = struct.unpack_from("<i", payload)[0]
+            if kind == 1617 and asked == 0:
+                pairs.append((self.tracking, 3))
+            head = struct.pack("<2i", asked, len(pairs))
             self.send(kind + 1, head + b"".join(struct.pack("<2i", *pair) for pair in pairs) + bytes(180))
+        elif kind == 1615:
+            if payload[8:].rstrip(b"\0") == b"ml_device_motor":
+                self.tracking = value
+            self.send(1616, struct.pack("<3i", 0, 0, 0))
         elif kind == 0x1FF:
             self.live_view = True
             threading.Thread(target=self.stream, args=(self.client,), daemon=True).start()

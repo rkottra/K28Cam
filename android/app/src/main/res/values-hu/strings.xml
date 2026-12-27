@@ -131,6 +131,8 @@
     <string name="error_control_refused">A kamera nem hajtotta végre a parancsot.</string>
     <string name="hint_control">Zárd be a kamera gyári appját, ha fut, és próbáld újra. Egyszerre egy telefon vezérelheti a kamerát.</string>
     <string name="hint_control_refused">Nézd meg a kártyát és a szabad helyet, és hogy a kamera nincs-e a menüjében.</string>
+    <string name="face_tracking">Arckövetés</string>
+    <string name="face_tracking_help">A lencse elfordul az arc után. Ez a kamerán is átállítja a beállítást.</string>
     <string name="camera_settings">Kamera beállításai</string>
     <string name="settings_general">Általános</string>
     <string name="settings_reading">Beállítások kiolvasása\u2026</string>

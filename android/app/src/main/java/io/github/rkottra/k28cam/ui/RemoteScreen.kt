@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,10 +32,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +72,9 @@ internal fun nameOf(mode: CameraMode): Int = when (mode) {
 fun RemoteScreen(state: UiState, model: MainViewModel) {
     BackHandler(onBack = model::closeRemote)
     val control = state.control
+    LaunchedEffect(control.ready, control.mode) {
+        if (control.ready && control.mode == CameraMode.VIDEO) model.readFaceTracking()
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -111,6 +117,10 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
                     }
                 }
                 if (control.mode == null) Text(stringResource(R.string.mode_other))
+                val tracking = state.faceTracking
+                if (control.mode == CameraMode.VIDEO && tracking != null) {
+                    FaceTracking(tracking, !control.busy && !control.running, model::setFaceTracking)
+                }
             } else if (state.problem == null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -118,6 +128,22 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FaceTracking(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val name = stringResource(R.string.face_tracking)
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onChange).semantics { contentDescription = name },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.face_tracking_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(on, onCheckedChange = null, enabled = enabled)
     }
 }
 
