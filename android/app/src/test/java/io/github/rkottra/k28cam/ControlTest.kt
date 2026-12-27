@@ -4,8 +4,10 @@ import io.github.rkottra.k28cam.core.CameraControl
 import io.github.rkottra.k28cam.core.CameraException
 import io.github.rkottra.k28cam.core.CameraMode
 import io.github.rkottra.k28cam.core.CardState
+import io.github.rkottra.k28cam.core.ControlLog
 import io.github.rkottra.k28cam.core.ControlState
 import io.github.rkottra.k28cam.core.Problem
+import io.github.rkottra.k28cam.core.TcpControlLink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,8 +23,10 @@ import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
+/** A vezérlés logikája és a régebbi, TCP-s kapcsolat. */
 class ControlTest {
     private val sent = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+    private val log = ControlLog()
     private val closing = mutableListOf<AutoCloseable>()
 
     @Volatile private var state = ControlState()
@@ -65,9 +69,9 @@ class ControlTest {
     }
 
     private fun client(port: Int): CameraControl {
+        val link = TcpControlLink("127.0.0.1", port, 1.0, "admin", "12345", log, { Socket() })
         val control = CameraControl(
-            "127.0.0.1", port, 1.0, "admin", "12345", { Socket() },
-            onState = { state = it }, onRefused = { refusals++ },
+            listOf(link), onState = { state = it }, onRefused = { refusals++ },
         ).also(closing::add)
         thread(isDaemon = true) {
             try {
@@ -211,7 +215,7 @@ class ControlTest {
         control.close()
         until("vége") { finished }
         assertNull(problem)
-        assertTrue(control.log.none { "12345" in it || "31323334" in it })
+        assertTrue(log.lines.none { "12345" in it || "31323334" in it })
     }
 
     @Test

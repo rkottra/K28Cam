@@ -18,6 +18,7 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.rkottra.k28cam.probe.ProbeModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -197,6 +198,28 @@ class AppTest {
 
         await(By.desc(text(R.string.back))).click()
         await(By.text(text(R.string.gallery_help)))
+    }
+
+    @Test
+    fun testsTheAbilitiesOfTheCamera() {
+        launch()
+        await(By.text(text(R.string.probe_title))).click()
+        await(By.text(text(R.string.probe_run))).click()
+        shot("15-tesztek")
+        await(By.text(Pattern.compile("(\\d+)/\\1 .*")), 180)
+        lateinit var report: String
+        scenario.onActivity { report = ViewModelProvider(it)[ProbeModel::class.java].report() }
+        report.lines().forEach { line -> line.chunked(3000).forEach { Log.d(LOG, it) } }
+        shot("16-eredmenyek")
+        val states = Regex("""\[(\w+)] ([\w.]+)""").findAll(report).associate { it.groupValues[2] to it.groupValues[1] }
+        val expected = listOf(
+            "http.range", "http.parallel", "http.setting_values", "http.database", "tutk.connect", "tutk.status", "tutk.card",
+            "tutk.mode_settings", "tutk.system_settings", "live.start", "phone.h264", "port.tcp",
+        )
+        assertEquals(expected.associateWith { "YES" }, states.filterKeys { it in expected })
+        for (measured in listOf("video.newest", "video.normal", "video.slow", "live.format", "http.speed")) assertEquals(measured, "INFO", states[measured])
+        assertEquals(emptyList<String>(), states.filterValues { it == "ERROR" }.keys.toList())
+        assertEquals(false, "K28FAKE" in report || "123456" in report)
     }
 
     private fun saved(pattern: String): Int = app.contentResolver.query(

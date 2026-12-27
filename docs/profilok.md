@@ -29,8 +29,9 @@ Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
 | `preview_video_path` | a videók kis felbontású előnézetének helye; elhagyható, hiányában az eredeti videót játssza le |
 | `mode_column` | a felvételi mód oszlopa a fájllistában; elhagyható |
 | `original_first_modes` | azok a módok, amelyeknél az eredeti videó indul az előnézet helyett; a K28-nál a lassított és a gyorsított |
-| `control_port`, `control_search_port` | a vezérlő kapcsolat TCP- és keresőportja; `control_port` nélkül nincs távkioldó |
-| `control_user`, `control_password` | a vezérlés gyári bejelentkezése; nem a wifi jelszava |
+| `control_protocols` | a távkioldó lehetséges útjai, sorrendben: `tutk`, `tcp`; nélküle nincs távkioldó |
+| `tutk_port`, `tutk_user`, `tutk_password` | a TUTK-kapcsolat keresőportja és gyári bejelentkezése |
+| `control_port`, `control_search_port`, `control_user`, `control_password` | ugyanez a régebbi, TCP-s vezérléshez, például 6666 és 21600 |
 | `thumbnail_suffixes` | mappánként a fotók bélyegképének jele; videónál üres |
 
 A wifi jelszavát ne írd a profilba. Ismeretlen mezőre a program hibát jelez, így az elírás nem marad rejtve.

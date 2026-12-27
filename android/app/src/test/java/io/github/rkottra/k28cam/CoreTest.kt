@@ -6,6 +6,7 @@ import io.github.rkottra.k28cam.core.CameraHttp
 import io.github.rkottra.k28cam.core.MediaItem
 import io.github.rkottra.k28cam.core.Problem
 import io.github.rkottra.k28cam.core.Profile
+import io.github.rkottra.k28cam.core.broadcastOf
 import io.github.rkottra.k28cam.core.sameSubnet
 import org.json.JSONObject
 import org.junit.After
@@ -253,5 +254,8 @@ class CoreTest {
         assertFalse(sameSubnet(ip("192.168.1.20"), 24, ip("192.168.10.1")))
         assertTrue(sameSubnet(ip("10.0.2.16"), 20, ip("10.0.2.2")))
         assertFalse(sameSubnet(ip("fe80::1"), 64, ip("192.168.10.1")))
+        assertEquals("192.168.10.255", broadcastOf(ip("192.168.10.100"), 24))
+        assertEquals("10.0.15.255", broadcastOf(ip("10.0.2.16"), 20))
+        assertNull(broadcastOf(ip("fe80::1"), 64))
     }
 }

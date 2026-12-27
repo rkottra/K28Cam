@@ -8,7 +8,8 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 - Android-app, első változat: csatlakozás, galéria, letöltés.
 - Videó lejátszása közvetlenül a kameráról, ha van, a kis felbontású előnézetből. Lassított és gyorsított felvételnél az eredeti indul, mert az előnézet más sebességű. A kettő között váltani lehet.
-- Távkioldó: a kamera állapota, módváltás, fotózás, felvétel indítása és leállítása.
+- Távkioldó: a kamera állapota, módváltás, fotózás, felvétel indítása és leállítása. A K28 TUTK-kapcsolaton, a rokon kamerák TCP-n vezérelhetők.
+- Kameratesztek: átmeneti oldal, amely csak olvasó tesztekkel felderíti a kamera képességeit.
 - Állandó aláírókulcs, hogy az új változat a régire telepíthető legyen.
 - Bélyegképek helye a K28-profilban.
 
