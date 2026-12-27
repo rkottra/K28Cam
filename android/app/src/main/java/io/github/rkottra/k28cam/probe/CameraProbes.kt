@@ -58,7 +58,7 @@ class Probe(val id: String, val group: ProbeGroup, @StringRes val title: Int, va
 
 /**
  * Felderítő tesztek egy élő kamerához. Csak kérdez: a kamera beállításait, a kártyát és a felvételeket nem módosítja.
- * Az élőképteszt néhány másodpercre elindítja, majd leállítja a képküldést.
+ * Az élőképteszt néhány másodpercre elindítja, majd leállítja a képküldést, a lencsepróba megpróbálja elforgatni a lencsét.
  * Az eredmény technikai szöveg, ezért nincs lefordítva. A wifi neve, a jelszavak és az egyedi azonosítók nem kerülnek bele.
  */
 class CameraProbes(
@@ -100,6 +100,7 @@ class CameraProbes(
         Probe("http.speed", ProbeGroup.FILES, R.string.probe_http_speed, ::speed),
         Probe("http.listing", ProbeGroup.FILES, R.string.probe_http_listing, ::listing),
         Probe("http.system", ProbeGroup.FILES, R.string.probe_http_system, ::system),
+        Probe("http.startup", ProbeGroup.FILES, R.string.probe_http_startup, ::startup),
         Probe("http.api", ProbeGroup.FILES, R.string.probe_http_api, ::httpApi),
 
         Probe("video.previews", ProbeGroup.VIDEO, R.string.probe_video_previews, ::previews),
@@ -124,6 +125,7 @@ class CameraProbes(
             settings(1619, 1620, 8, "system_setting_keys")
         },
 
+        Probe("tutk.lens", ProbeGroup.CONTROL, R.string.probe_tutk_lens, ::turnLens),
         Probe("tutk.log", ProbeGroup.CONTROL, R.string.probe_tutk_log) { info(controlLog.lines.takeLast(30).joinToString(" / ")) },
 
         Probe("live.start", ProbeGroup.LIVE, R.string.probe_live_start, ::liveVideo),
@@ -266,6 +268,21 @@ class CameraProbes(
                     .getOrElse { it.message.orEmpty().take(60) }
             }
         return info(results.entries.joinToString("; ") { "${it.key}: ${it.value}" })
+    }
+
+    /** Melyik program vezérli a kamerát. Az indítófájlokból csak a programindító sorok kerülnek a jelentésbe. */
+    private fun startup(): ProbeResult {
+        val scripts = listOf("/etc/inittab", "/etc/init.d/rcS", "/etc/init.d/rc.final", "/etc/init.d/rc.preboot", "/etc/init.d/S99sdv", "/etc/init.d/S99start_app", "/etc/profile", "/etc/rc.local")
+        val lines = scripts.mapNotNull { path ->
+            val content = runCatching { text(path) }.getOrNull() ?: return@mapNotNull null
+            val useful = content.lines().map { it.trim() }
+                .filter { line -> !line.startsWith("#") && PROGRAM.containsMatchIn(line) && SECRET_KEYS.none { it in line.lowercase() } }
+            "$path: ${useful.take(12).joinToString("~").take(600)}"
+        }
+        val programs = listOf("sdv", "sdvcam", "SDVCam", "newsdv", "cdr", "newcdr", "CdrMain", "sdv_app", "app", "main")
+            .flatMap { name -> listOf("/usr/bin/$name", "/usr/share/app/sdv/$name", "/usr/share/app/$name") }
+            .mapNotNull { path -> raw(path, "bytes=0-3").takeIf { it.first in 200..206 }?.let { "$path (${it.second["Content-Range"] ?: it.second["Content-Length"]})" } }
+        return ProbeResult(if (lines.isEmpty() && programs.isEmpty()) ProbeState.NO else ProbeState.YES, "programs: $programs; ${lines.joinToString("; ")}")
     }
 
     /** A rokon V316_H típus lekérdezései. Csak ez a négy kód mehet ki, mind olvasó. */
@@ -458,6 +475,21 @@ class CameraProbes(
         return null
     }
 
+    /**
+     * A TUTK szabványos kameramozgató üzenete: balra, állj, jobbra, állj. A gyári app nem használ ilyet, ezért csak
+     * szemmel látszik, hogy a kamera érti-e. Más kódot szándékosan nem próbál, mert köztük van a formázás is.
+     */
+    private fun turnLens(): ProbeResult {
+        val active = link ?: return skipped("no control connection")
+        val replies = mutableListOf<String>()
+        for ((direction, millis) in listOf(PTZ_LEFT to 1500L, PTZ_STOP to 700L, PTZ_RIGHT to 1500L, PTZ_STOP to 700L)) {
+            active.send(PTZ, byteArrayOf(direction.toByte(), 5, 0, 0, 0, 0, 0, 0))
+            val until = System.nanoTime() + millis * 1_000_000
+            while (System.nanoTime() < until) active.receive()?.let { replies += "${it.type}:${hex(it.payload, 16)}" }
+        }
+        return info("left, stop, right, stop sent; replies: $replies")
+    }
+
     // --- Élőkép ---
 
     private fun liveVideo(): ProbeResult {
@@ -620,6 +652,10 @@ class CameraProbes(
 
     private companion object {
         const val LANGUAGE_FOLDER = "/usr/share/minigui/res/lang/"
+        const val PTZ = 0x1001
+        const val PTZ_STOP = 0
+        const val PTZ_LEFT = 3
+        const val PTZ_RIGHT = 6
         const val SPEED_BYTES = 12_000_000L
 
         val LANGUAGES = listOf("EN", "HG", "HU", "CN", "TW", "DE", "FR", "ES", "IT", "PT", "RU", "JP", "KR", "PL", "TR", "CZ", "NL", "AR", "TH", "VN")
@@ -629,6 +665,7 @@ class CameraProbes(
             "version", "build", "time", "type", "rtsp", "onvif", "tutk", "bluetooth", "platform", "chip", "sensor", "gimbal", "lcd", "screen",
             "uvc", "usb", "webcam", "manufacturer", "model", "language", "p2p", "live", "stream", "face", "eis", "remote", "mic", "gps", "nfc",
         )
+        val PROGRAM = Regex("""/(usr|bin|sbin|mnt|tmp|etc)/|\b(insmod|modprobe|respawn)\b""")
         val SECRET_KEYS = listOf("ssid", "pwd", "pass", "mac", "uid", "key", "serial", "uuid", "token", "secret", "lic", "auth", "user")
 
         // A felvételi mód száma szerint. A setting_keys.xml sorrendje ettől eltér.

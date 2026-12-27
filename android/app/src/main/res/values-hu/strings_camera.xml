@@ -48,4 +48,7 @@
     <string name="value_unlimited">Korlátlan</string>
     <string name="value_built_in">Beépített</string>
     <string name="value_external">Külső</string>
+    <string name="value_minutes">%1$s perc</string>
+    <string name="value_seconds">%1$s mp</string>
+    <string name="value_unknown">Ismeretlen (%1$d)</string>
 </resources>

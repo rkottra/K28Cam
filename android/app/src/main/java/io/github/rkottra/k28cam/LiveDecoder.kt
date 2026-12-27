@@ -10,7 +10,10 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Az élőkép kibontása és kirajzolása. Inkább eldob képkockákat, mint hogy késsen. */
+/**
+ * Az élőkép kibontása és kirajzolása. A wifin egyenetlenül érkező képeket kis késleltetéssel, a kamera saját
+ * időzítése szerint mutatja, így folyamatosabb a mozgás. Nagy torlódásnál inkább eldob képkockákat, mint hogy késsen.
+ */
 class LiveDecoder(
     private val surface: Surface,
     private val note: (String) -> Unit,
@@ -18,7 +21,12 @@ class LiveDecoder(
     private val onSize: (width: Int, height: Int) -> Unit,
     private val onFailure: (Exception) -> Unit,
 ) : AutoCloseable {
-    private val queue = ArrayBlockingQueue<TutkFrame>(QUEUE)
+    private class Arrived(val frame: TutkFrame, val at: Long)
+    private class Ready(val index: Int, val due: Long)
+
+    private val queue = ArrayBlockingQueue<Arrived>(QUEUE)
+    private val ready = ArrayDeque<Ready>()
+    private val pace = Pace()
     @Volatile private var closed = false
     @Volatile private var needsKey = true
     private var codec: MediaCodec? = null
@@ -30,7 +38,7 @@ class LiveDecoder(
     /** A hálózati szál hívja, ezért nem várakozhat. */
     fun offer(frame: TutkFrame) {
         if (frame.codec != TutkFrame.H264 && frame.codec != TutkFrame.H265) return
-        if (!queue.offer(frame)) {
+        if (!queue.offer(Arrived(frame, System.nanoTime() / 1000))) {
             queue.clear()
             needsKey = true
         }
@@ -46,8 +54,8 @@ class LiveDecoder(
         var failures = 0
         while (!closed) {
             try {
-                val frame = queue.poll(10, TimeUnit.MILLISECONDS)
-                if (frame != null) decode(frame)
+                val next = queue.poll(5, TimeUnit.MILLISECONDS)
+                if (next != null) decode(next.frame, pace.dueAt(next.frame.time * 1000, next.at))
                 draw()
             } catch (e: Exception) {
                 if (closed) break
@@ -61,9 +69,10 @@ class LiveDecoder(
             }
         }
         release()
+        note("élőkép: ${pace.summary()}")
     }
 
-    private fun decode(frame: TutkFrame) {
+    private fun decode(frame: TutkFrame, due: Long) {
         val complete = startsPicture(frame)
         if (needsKey && !complete) return
         if (complete && frame.codec != type) release()
@@ -83,7 +92,7 @@ class LiveDecoder(
         }
         buffer.clear()
         buffer.put(frame.data)
-        active.queueInputBuffer(input, 0, frame.data.size, System.nanoTime() / 1000, 0)
+        active.queueInputBuffer(input, 0, frame.data.size, due, 0)
     }
 
     private fun create(kind: Int): MediaCodec {
@@ -109,8 +118,7 @@ class LiveDecoder(
             val index = active.dequeueOutputBuffer(info, 0)
             when {
                 index >= 0 -> {
-                    active.releaseOutputBuffer(index, true)
-                    if (shown++ == 0L) size?.let { onSize(it.first, it.second) }
+                    ready.addLast(Ready(index, info.presentationTimeUs))
                 }
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val next = visibleSize(active.outputFormat)
@@ -118,8 +126,16 @@ class LiveDecoder(
                     size = next
                     if (shown > 0) onSize(next.first, next.second)
                 }
-                index == MediaCodec.INFO_TRY_AGAIN_LATER -> return
+                index == MediaCodec.INFO_TRY_AGAIN_LATER -> break
             }
+        }
+        // A dekódernek kevés kimeneti helye van, ezért csak néhány kép várakozhat.
+        while (ready.isNotEmpty()) {
+            val now = System.nanoTime() / 1000
+            if (ready.size <= WAITING && ready.first().due - now > EARLY_US) break
+            val next = ready.removeFirst()
+            active.releaseOutputBuffer(next.index, maxOf(next.due, now) * 1000)
+            if (shown++ == 0L) size?.let { onSize(it.first, it.second) }
         }
     }
 
@@ -134,6 +150,7 @@ class LiveDecoder(
         runCatching { codec?.stop() }
         runCatching { codec?.release() }
         codec = null
+        ready.clear()
         needsKey = true
     }
 
@@ -152,5 +169,7 @@ class LiveDecoder(
         const val QUEUE = 30
         const val FAILURES = 3
         const val WAIT_US = 10_000L
+        const val EARLY_US = 12_000L
+        const val WAITING = 3
     }
 }

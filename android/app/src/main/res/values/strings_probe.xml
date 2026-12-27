@@ -4,7 +4,7 @@
     <string name="probe_title">Camera tests</string>
     <string name="probe_run">Run all</string>
     <string name="probe_copy">Copy results</string>
-    <string name="probe_help">The tests find out what the camera can do. They only read: settings, files and the card stay unchanged. The live view test starts the picture for a few seconds. Close the camera\'s original app first. It takes about two minutes. Tap a result to see all of it.</string>
+    <string name="probe_help">The tests find out what the camera can do. They only read: settings, files and the card stay unchanged. One test tries to turn the lens left, then right: watch the camera meanwhile. The live view test starts the picture for a few seconds. Close the camera\'s original app first. It takes about two minutes. Tap a result to see all of it.</string>
     <string name="probe_no_camera">The phone is not on the camera\'s Wi-Fi. Connect to the camera first, then come back here.</string>
     <string name="probe_progress">%1$d of %2$d done</string>
     <string name="probe_waiting">Waiting</string>
@@ -58,12 +58,15 @@
     <string name="probe_tutk_mode_settings">Settings of the current mode</string>
     <string name="probe_tutk_system_settings">System settings</string>
     <string name="probe_tutk_log">Connection log</string>
+    <string name="probe_http_startup">Startup program</string>
+    <string name="probe_tutk_lens">Turning the lens (watch the camera)</string>
     <string name="probe_http_system">System information</string>
     <string name="probe_live_start">Receiving the live picture</string>
     <string name="probe_live_format">Format of the live picture</string>
     <string name="probe_phone_system">System</string>
     <string name="probe_phone_h264">H.264 playback</string>
     <string name="probe_phone_h265">H.265 playback</string>
+    <string name="manual_lens_moved">Did the lens turn during the lens test?</string>
     <string name="manual_slow_original">Does a slow motion video play slowly when “Original” is chosen?</string>
     <string name="manual_remote_on_screen">Does the camera\'s screen change when Remote is open in the app?</string>
     <string name="manual_usb_storage">Does the camera show up as a drive when connected by USB?</string>

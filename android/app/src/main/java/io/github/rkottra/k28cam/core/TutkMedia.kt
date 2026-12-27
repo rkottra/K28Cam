@@ -11,6 +11,9 @@ class TutkFrame(val info: ByteArray, val data: ByteArray) {
     val codec: Int get() = if (info.size < 2) -1 else info.shortLe(0)
     val isKey: Boolean get() = info.size > 2 && info[2].toInt() == 1
 
+    /** A kamera órája a felvétel pillanatában, ezredmásodpercben. */
+    val time: Long get() = if (info.size < 16) 0 else info.intLe(12).toLong() and 0xffffffffL
+
     companion object {
         const val H264 = 78
         const val H265 = 80

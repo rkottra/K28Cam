@@ -48,4 +48,7 @@
     <string name="value_unlimited">Unlimited</string>
     <string name="value_built_in">Built-in</string>
     <string name="value_external">External</string>
+    <string name="value_minutes">%1$s min</string>
+    <string name="value_seconds">%1$s s</string>
+    <string name="value_unknown">Unknown (%1$d)</string>
 </resources>

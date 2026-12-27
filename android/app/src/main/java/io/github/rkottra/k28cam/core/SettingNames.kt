@@ -3,7 +3,8 @@ package io.github.rkottra.k28cam.core
 /** A kamera saját beállításnevei. A módok listái megadják a kulcsok sorrendjét, a feliratok a választható értékeket. */
 class SettingNames(listXml: String, labelXml: String) {
     private val lists = parse(listXml)
-    private val labels = parse(labelXml)
+    private val options = parse(labelXml)
+    private val titles = TITLE.findAll(labelXml.replace(COMMENT, "")).associate { it.groupValues[1] to plain(it.groupValues[2]) }
 
     /** Egy beállítás. A [label] és a [value] a kamera angol felirata, vagy null, ha nem ismert. */
     data class Setting(val key: String?, val index: Int, val label: String?, val value: String?, val number: Int)
@@ -13,9 +14,7 @@ class SettingNames(listXml: String, labelXml: String) {
         val keys = LISTS.getOrNull(mode)?.let { lists["${it}_setting_keys"] }.orEmpty()
         return values.toSortedMap().filterValues { it >= 0 }.map { (index, number) ->
             val key = keys.getOrNull(index)
-            // Az első felirat a beállítás neve, utána jönnek az értékek.
-            val texts = key?.let(labels::get).orEmpty()
-            Setting(key, index, texts.firstOrNull(), texts.getOrNull(number + 1), number)
+            Setting(key, index, key?.let(titles::get), key?.let(options::get)?.getOrNull(number), number)
         }
     }
 
@@ -26,6 +25,7 @@ class SettingNames(listXml: String, labelXml: String) {
             "photo_normal", "photo_auto", "photo_burst", "photo_time", "system",
         )
         val ARRAY = Regex("""<string-array\s+name="([^"]+)"[^>]*>(.*?)</string-array>""", RegexOption.DOT_MATCHES_ALL)
+        val TITLE = Regex("""<string\s+name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
         val ITEM = Regex("""<item[^>]*>(.*?)</item>""", RegexOption.DOT_MATCHES_ALL)
         val COMMENT = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
 

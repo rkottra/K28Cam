@@ -80,7 +80,10 @@ class FakeCamera:
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        class Server(ThreadingHTTPServer):
+            request_queue_size = 64  # az alapértelmezett 5 párhuzamos kéréseknél kevés
+
+        self.server = Server(("127.0.0.1", port), Handler)
         self.port = self.server.server_address[1]
 
     def __enter__(self):

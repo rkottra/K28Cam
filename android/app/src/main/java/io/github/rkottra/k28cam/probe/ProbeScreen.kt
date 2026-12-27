@@ -48,7 +48,7 @@ import io.github.rkottra.k28cam.R
 import io.github.rkottra.k28cam.core.Profile
 
 enum class ManualCheck(@StringRes val question: Int) {
-    SLOW_ORIGINAL(R.string.manual_slow_original), REMOTE_ON_SCREEN(R.string.manual_remote_on_screen),
+    LENS_MOVED(R.string.manual_lens_moved), SLOW_ORIGINAL(R.string.manual_slow_original), REMOTE_ON_SCREEN(R.string.manual_remote_on_screen),
     USB_STORAGE(R.string.manual_usb_storage), USB_WEBCAM(R.string.manual_usb_webcam),
     MENU_LIVE_STREAM(R.string.manual_live_stream), FACE_TRACKING(R.string.manual_face_tracking),
     WIFI_5GHZ(R.string.manual_wifi_5ghz), WIFI_STAYS_ON(R.string.manual_wifi_stays_on),
