@@ -1,0 +1,29 @@
+# Eszközprofilok
+
+Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
+
+| Mező | Jelentés |
+| --- | --- |
+| `id` | rövid azonosító, ezt várja a `-p` kapcsoló |
+| `name` | megjelenő név |
+| `adapter` | az illesztőmodul neve, most: `http_sqlite` |
+| `host`, `http_port` | a kamera címe és portja |
+| `timeout` | időkorlát másodpercben |
+| `retries` | ennyiszer próbálkozik újra sikertelen kérés után |
+| `wifi_name_prefix` | a kamera wifijének neve ezzel kezdődik; az androidos app fogja használni |
+| `bind_address` | a gép saját címe a kamera wifijén; üresen a program választ |
+| `options` | az illesztőmodul saját beállításai |
+
+## A `http_sqlite` beállításai
+
+| Mező | Jelentés |
+| --- | --- |
+| `identity_path` | ebből ismeri fel a kamerát; kötelező |
+| `info_paths` | hasznos, de nem kötelező fájlok |
+| `language_path`, `language_codes` | a kamera nyelvi fájljai; hiányuk nem hiba |
+| `database_paths` | a fájllista lehetséges helyei, sorrendben |
+| `media_tables` | a felvételek táblái, a legújabb elöl |
+| `path_column` | az útvonal oszlopának sorszáma, nullától |
+| `media_prefixes` | a letöltési utak lehetséges eleje, sorrendben |
+
+A wifi jelszavát ne írd a profilba. Ismeretlen mezőre a program hibát jelez, így az elírás nem marad rejtve.

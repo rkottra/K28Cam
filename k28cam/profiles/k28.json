@@ -1,0 +1,27 @@
+{
+  "id": "k28",
+  "name": "5K Pocket Cam (K28)",
+  "adapter": "http_sqlite",
+  "host": "192.168.10.1",
+  "http_port": 8082,
+  "timeout": 5.0,
+  "retries": 2,
+  "wifi_name_prefix": "K28 CAM-",
+  "bind_address": "",
+  "options": {
+    "identity_path": "/usr/share/app/sdv/build_info.lua",
+    "info_paths": [
+      "/usr/share/app/sdv/net_config.lua",
+      "/usr/share/minigui/res/lang/setting_keys.xml"
+    ],
+    "language_path": "/usr/share/minigui/res/lang/zh-{code}.xml",
+    "language_codes": { "hu": "HG", "en": "EN" },
+    "database_paths": [
+      "/tmp/data/.data/sqlite/sunxi.db",
+      "/tmp/.data/sqlite/sunxi.db"
+    ],
+    "media_tables": ["MediaFile102", "MediaFile101", "MediaFile100"],
+    "path_column": 2,
+    "media_prefixes": ["/file/media/", "/"]
+  }
+}

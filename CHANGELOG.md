@@ -1,0 +1,17 @@
+# Változások
+
+A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a verziószám a [szemantikus verziózást](https://semver.org/) követi.
+
+## [Kiadatlan]
+
+## [0.1.0] - kiadás előtt
+
+### Új
+
+- Eszközprofilok, beépített K28-profillal, felülírható és menthető értékekkel.
+- Csak olvasó HTTP-kliens újrapróbálkozással és választható helyi IP-címmel.
+- Kapcsolatteszt lépésenként, érthető hibaüzenetekkel.
+- Kamera keresése az élő hálózatokon.
+- Felvételek listázása és letöltése.
+- Megosztható jelentés, kitakart jelszavakkal és azonosítókkal.
+- Magyar és angol felület, JSON-fájllal bővíthető nyelvek.

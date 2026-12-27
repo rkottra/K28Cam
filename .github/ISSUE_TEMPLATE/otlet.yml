@@ -1,0 +1,10 @@
+name: Ötlet
+description: Új funkció vagy új eszköz
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Mit szeretnél, és mire használnád?
+    validations:
+      required: true

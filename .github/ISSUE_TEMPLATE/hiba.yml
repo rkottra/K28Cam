@@ -1,0 +1,23 @@
+name: Hibajelentés
+description: Valami nem működik
+labels: [bug]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Kamera és verzió
+      description: A kamera típusa és a k28cam verziója
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Mi történt, és mit vártál helyette?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Jelentés
+      description: A "python -m k28cam report" kimenete. Beillesztés előtt nézd át, hogy nem maradt-e benne személyes adat.
+      render: text

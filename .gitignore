@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Android
+.gradle/
+local.properties
+*.aab
+*.apk
+*.apks
+
+# Titkok: soha ne kerüljenek be
+*.jks
+*.keystore
+*.p12
+.env
+*.local.json
+
+# Gyári appok, visszafejtett kód, gyártói könyvtárak
+*.dex
+*.so
+decompiled/
+vendor-app/
+
+# Letöltött felvételek, naplók, forgalomrögzítések
+downloads/
+reports/
+*.pcap
+*.pcapng
+*.db
+*.part
+
+# Szerkesztők
+.idea/
+.vscode/
+.DS_Store

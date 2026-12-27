@@ -1,0 +1,18 @@
+# Fejlesztési szempontok
+
+1. **Több eszköz.** Az eszközfüggő értékek profilban vannak. Csatlakozás előtt minden megnézhető, módosítható és tesztelhető.
+2. **Más élő kapcsolatok.** Mobilnet, másik wifi, VPN, Bluetooth, GPS és NFC mellett is működjön. A felhasználónak ne kelljen semmit kikapcsolnia, csak a kamera forgalma menjen a kamera wifijére.
+3. **Automatikus rugalmasság.** Keresse meg a kamerát, próbálkozzon újra, és egy nem létfontosságú hiba ne állítsa meg.
+4. **Részletes hibaüzenetek.** Mondja meg, melyik lépés akadt el, miért, és mi a teendő.
+5. **Nyelvek.** Magyar és angol felület, szabadon bővíthető. Hiányzó fordítás nem akadályozhatja a működést.
+6. **Egyszerű, saját felület.** Nem kell a gyári apphoz hasonlítania.
+7. **Csak Android.** iPhone-változat nem készül.
+8. **Verziókezelés.** Szemantikus verziószám, változásnapló, pull requestek, automatikus tesztek.
+
+## Sorrend
+
+- [x] Parancssoros próba: kapcsolatteszt, lista, letöltés
+- [ ] Kipróbálás valódi K28-cal, a profil pontosítása
+- [ ] Android, első változat: csatlakozás, galéria, letöltés
+- [ ] Android, második változat: távkioldó, módváltás, beállítások
+- [ ] Android, harmadik változat: élőkép

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "k28cam"
+description = "Eszközprofilokra épülő, csak olvasó kliens wifis kamerákhoz"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = []
+
+[project.scripts]
+k28cam = "k28cam.cli:main"
+
+[tool.setuptools]
+packages = ["k28cam", "k28cam.adapters"]
+
+[tool.setuptools.package-data]
+k28cam = ["profiles/*.json", "locales/*.json"]
+
+[tool.setuptools.dynamic]
+version = { attr = "k28cam.__version__" }
