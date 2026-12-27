@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import io
 import time
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 from .fake_camera import FakeCamera, default_files, media_database
 
 FOLDER = "/mnt/extsd/DCIM/100MEDIA/"
+DATA = Path(__file__).parent / "data"
 THUMBS = "/mnt/extsd/DCIM/.thumb/"
 COLORS = ("#2f6f8f", "#c46a3b", "#5b7f3a", "#7a4e8a", "#b5903a", "#3d6b63", "#94434f")
 
@@ -45,6 +47,12 @@ def exif_with(thumbnail: bytes) -> bytes:
     return b"Exif\x00\x00II*\x00" + (8).to_bytes(4, "little") + first + second + thumbnail
 
 
+def with_gap(video: bytes, size: int) -> bytes:
+    """Üres részt tesz a videó tartalomjegyzéke elé, mintha hosszú lenne. A lejátszónak így a végére kell ugrania."""
+    at = video.rindex(b"moov") - 4
+    return video[:at] + size.to_bytes(4, "big") + b"free" + bytes(size - 8) + video[at:]
+
+
 def camera_files() -> dict[str, bytes]:
     files = default_files()
     rows = []
@@ -56,15 +64,22 @@ def camera_files() -> dict[str, bytes]:
             files["/file/media/" + THUMBS + name + "a.thm"] = small
         files["/file/media/" + FOLDER + name + ".jpg"] = jpeg(number, (3840, 2160), small)
         rows.append((number, 0, FOLDER + name + ".jpg", 5, 1, 0))
-    files["/file/media/" + FOLDER + "VID_0007.mp4"] = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 6_000_000
-    files["/file/media/" + THUMBS + "VID_0007.thm"] = jpeg(3, (320, 180))
-    rows.append((7, 0, FOLDER + "VID_0007.mp4", 0, 0, 12))
+    # Mindkét eredeti videó lila. Az elsőnek zöld előnézete is van.
+    video = with_gap((DATA / "video.mp4").read_bytes(), 3_000_000)
+    files["/file/media/" + THUMBS + "VID_0007.sec"] = (DATA / "elonezet.mp4").read_bytes()
+    for number in (7, 8):
+        name = f"VID_{number:04d}"
+        files["/file/media/" + FOLDER + name + ".mp4"] = video
+        files["/file/media/" + THUMBS + name + ".thm"] = jpeg(3, (320, 180))
+        rows.append((number, 0, FOLDER + name + ".mp4", 0, 0, 20))
     files["/tmp/data/.data/sqlite/sunxi.db"] = media_database(rows)
     return files
 
 
 if __name__ == "__main__":
-    with FakeCamera(camera_files(), port=8082) as camera:
-        print(f"Utánzott kamera: 127.0.0.1:{camera.port}", flush=True)
+    files = camera_files()
+    # A 8083-as kamera nem tud a fájl közepétől küldeni.
+    with FakeCamera(files, port=8082, ranges=True) as camera, FakeCamera(files, port=8083) as simple:
+        print(f"Utánzott kamerák: 127.0.0.1:{camera.port} és :{simple.port}", flush=True)
         while True:
             time.sleep(3600)

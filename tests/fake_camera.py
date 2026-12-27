@@ -47,7 +47,7 @@ def default_files() -> dict[str, bytes]:
 
 
 class FakeCamera:
-    def __init__(self, files=None, missing_status=404, truncate=False, fail_first=0, port=0) -> None:
+    def __init__(self, files=None, missing_status=404, truncate=False, fail_first=0, port=0, ranges=False) -> None:
         self.files = default_files() if files is None else files
         self.requests: list[str] = []
         camera = self
@@ -65,7 +65,14 @@ class FakeCamera:
                     status, body = missing_status, b"Error 404: Not Found\nError: File not found"
                 else:
                     status = 200
+                total = len(body)
+                start = self.headers.get("Range", "").removeprefix("bytes=").removesuffix("-")
+                if ranges and status == 200 and start.isdigit():
+                    status = 206 if int(start) < total else 416
+                    body = body[int(start):]
                 self.send_response(status)
+                if status == 206:
+                    self.send_header("Content-Range", f"bytes {start}-{total - 1}/{total}")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body[: len(body) // 2] if truncate and len(body) > 50_000 else body)

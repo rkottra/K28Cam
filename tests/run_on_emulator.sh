@@ -3,8 +3,8 @@
 set -u
 app=io.github.rkottra.k28cam
 mkdir -p kepek
-adb install -r apk/app-debug.apk || exit 1
-adb install -r apk/app-debug-androidTest.apk || exit 1
+adb install -r apk/debug/app-debug.apk || exit 1
+adb install -r apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb logcat -c
 adb shell am instrument -w $app.test/androidx.test.runner.AndroidJUnitRunner | tee kepek/eredmeny.txt
 adb pull /sdcard/Android/data/$app/files/. kepek/

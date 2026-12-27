@@ -20,7 +20,17 @@ class ProfileStore(private val context: Context) {
     fun all(): List<Profile> {
         val saved = saved()
         val changed = saved.associateBy { it.id }
-        return builtin.map { changed[it.id] ?: it } + saved.filterNot { isBuiltin(it.id) }
+        return builtin.map { original -> changed[original.id]?.let { completed(it, original) } ?: original } + saved.filterNot { isBuiltin(it.id) }
+    }
+
+    /** Egy appfrissítéssel érkező új beállítás a korábban módosított profilban is megjelenik. */
+    private fun completed(changed: Profile, original: Profile): Profile {
+        val options = JSONObject(changed.options)
+        val defaults = JSONObject(original.options)
+        val missing = defaults.keys().asSequence().filterNot(options::has).toList()
+        if (missing.isEmpty()) return changed
+        missing.forEach { options.put(it, defaults.get(it)) }
+        return changed.copy(options = options.toString(2).replace("\\/", "/"))
     }
 
     fun isBuiltin(id: String) = builtin.any { it.id == id }

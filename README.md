@@ -8,15 +8,14 @@ iPhone-változat nem készül.
 
 ## Android-app
 
-Android 10 vagy újabb kell hozzá. Csatlakozik a kamerához, megmutatja a felvételeket, és letölti őket a telefon `DCIM/K28Cam` mappájába. Közben a mobilnet és a többi kapcsolat bekapcsolva maradhat. Magyarul és angolul tud.
+Android 10 vagy újabb kell hozzá. Csatlakozik a kamerához, megmutatja a felvételeket, letöltés nélkül lejátssza a videókat, és letölti a fájlokat a telefon `DCIM/K28Cam` mappájába. Közben a mobilnet és a többi kapcsolat bekapcsolva maradhat. Magyarul és angolul tud.
 
 A telepíthető APK minden módosításnál elkészül:
 
 1. Nyisd meg az [Actions](https://github.com/rkottra/K28Cam/actions/workflows/android.yml) oldalt bejelentkezve, és azon a legutóbbi sikeres futást.
-2. Az oldal alján töltsd le a `K28Cam-apk` csomagot, és bontsd ki.
-3. Telepítsd az `app-debug.apk` fájlt.
+2. Az oldal alján töltsd le a `K28Cam.apk` fájlt, és telepítsd.
 
-A próbaváltozatokat minden fordítás más kulccsal írja alá. Új változat előtt ezért törölni kell a régit, ezzel az app beállításai is elvesznek. A letöltött képek megmaradnak.
+Az állandó kulccsal aláírt változat a régire telepíthető, a beállítások megmaradnak. A kulcs a repó titkos beállításai között van (`K28CAM_KEYSTORE_BASE64` és `K28CAM_KEYSTORE_PASSWORD`). Ha hiányzik, például egy másolt repóban, próbakulcs írja alá az appot, és telepítés előtt a régit törölni kell.
 
 ## Parancssoros változat
 

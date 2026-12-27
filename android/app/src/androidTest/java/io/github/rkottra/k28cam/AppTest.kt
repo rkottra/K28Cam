@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.math.abs
 
 /**
  * A teljes út egy utánzott kamerával: csatlakozás, galéria, megnézés, letöltés.
@@ -127,6 +128,43 @@ class AppTest {
         assertEquals(1, saved("VID_0007%"))
     }
 
+    /** A lejátszó közepén a várt színű videónak kell látszania. A vezérlőgombok miatt van tűrés. */
+    private fun awaitVideo(expected: Int) {
+        repeat(40) {
+            val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val color = image.getPixel(image.width / 3, image.height / 2)
+            val near = listOf<(Int) -> Int>(Color::red, Color::green, Color::blue).all { abs(it(color) - it(expected)) < 40 }
+            if (near) return
+            Thread.sleep(500)
+        }
+        fail("Nem látszik a videó")
+    }
+
+    @Test
+    fun playsVideosFromTheCamera() {
+        launch()
+        await(By.text(text(R.string.connect))).click()
+        await(By.descStartsWith("VID_0007.mp4")).click()
+        await(By.text(text(R.string.video_preview_note)))
+        awaitVideo(PREVIEW_COLOR)
+        shot("10-elonezet")
+        await(By.desc(text(R.string.back))).click()
+
+        // Ennek nincs előnézete, ezért az eredetit játssza.
+        await(By.descStartsWith("VID_0008.mp4")).click()
+        awaitVideo(VIDEO_COLOR)
+        shot("11-video")
+    }
+
+    @Test
+    fun explainsWhenTheCameraCannotStream() {
+        launch(port = 8083)
+        await(By.text(text(R.string.connect))).click()
+        await(By.descStartsWith("VID_0008.mp4")).click()
+        await(By.text(text(R.string.error_no_streaming)))
+        await(By.text(text(R.string.download)))
+    }
+
     private fun saved(pattern: String): Int = app.contentResolver.query(
         MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), null,
         "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.SIZE} > 0",
@@ -164,6 +202,8 @@ class AppTest {
 
     private companion object {
         const val LOG = "K28proba"
-        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4"
+        const val PREVIEW_COLOR = 0x1F9E5A
+        const val VIDEO_COLOR = 0xB0209C
+        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4"
     }
 }

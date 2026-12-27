@@ -26,6 +26,7 @@ Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
 | `path_column` | az útvonal oszlopának neve, vagy a sorszáma nullától |
 | `media_prefixes` | a letöltési utak lehetséges eleje, sorrendben |
 | `thumbnail_path` | a bélyegképek helye; `{name}` a fájl neve kiterjesztés nélkül, `{suffix}` a mappához tartozó jel; elhagyható |
+| `preview_video_path` | a videók kis felbontású előnézetének helye; elhagyható, hiányában az eredeti videót játssza le |
 | `thumbnail_suffixes` | mappánként a fotók bélyegképének jele; videónál üres |
 
 A wifi jelszavát ne írd a profilba. Ismeretlen mezőre a program hibát jelez, így az elírás nem marad rejtve.

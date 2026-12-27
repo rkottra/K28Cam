@@ -37,6 +37,7 @@ class CoreTest {
         val missingStatus: Int = 404,
         val cut: Boolean = false,
         var failFirst: Int = 0,
+        val ranges: Boolean = true,
     ) {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val requests = mutableListOf<String>()
@@ -50,16 +51,19 @@ class CoreTest {
                     client.use {
                         val lines = it.getInputStream().bufferedReader()
                         val path = lines.readLine()?.split(" ")?.get(1) ?: return@use
-                        while (!lines.readLine().isNullOrEmpty()) Unit
+                        val from = generateSequence { lines.readLine()?.ifEmpty { null } }.toList()
+                            .firstOrNull { line -> line.startsWith("Range: bytes=") }
+                            ?.removePrefix("Range: bytes=")?.removeSuffix("-")?.toInt()?.takeIf { ranges }
                         requests += path
                         if (failFirst > 0) {
                             failFirst--
                             return@use
                         }
                         val body = files[path]
-                        val data = body ?: "Error 404: Not Found".toByteArray()
+                        val data = (body ?: "Error 404: Not Found".toByteArray()).let { all -> if (from == null) all else all.copyOfRange(minOf(from, all.size), all.size) }
+                        val found = if (from == null) 200 else if (data.isEmpty()) 416 else 206
                         val out = it.getOutputStream()
-                        out.write("HTTP/1.1 ${if (body == null) missingStatus else 200} X\r\nContent-Length: ${data.size}\r\n\r\n".toByteArray())
+                        out.write("HTTP/1.1 ${if (body == null) missingStatus else found} X\r\nContent-Length: ${data.size}\r\n\r\n".toByteArray())
                         out.write(data, 0, if (cut) data.size / 2 else data.size)
                         out.flush()
                     }
@@ -162,6 +166,49 @@ class CoreTest {
         assertTrue(problemOf { client(server).download(photo, { _, _ -> }) { sink } } in setOf(Problem.INCOMPLETE, Problem.INTERRUPTED))
         assertFalse(sink.committed)
         assertTrue(sink.closed)
+    }
+
+    private fun CameraHttp.RemoteFile.readAll(): ByteArray = use { file ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(5000)
+        while (true) {
+            val count = file.read(buffer, 0, buffer.size)
+            if (count < 0) break
+            out.write(buffer, 0, count)
+        }
+        out.toByteArray()
+    }
+
+    @Test
+    fun readsFromTheMiddleOfAFile() {
+        val data = ByteArray(300_000) { (it / 7).toByte() }
+        for (ranges in listOf(true, false)) {
+            val camera = client(Server(mapOf("/file/media/" + video.path to data), ranges = ranges))
+            for (position in listOf(0, 1, 200_000, 299_999)) {
+                val file = camera.openAt(video.path, position.toLong())
+                assertEquals((data.size - position).toLong(), file.remaining)
+                assertTrue(data.copyOfRange(position, data.size).contentEquals(file.readAll()))
+            }
+        }
+        assertEquals(0, client(Server(mapOf("/file/media/" + video.path to data))).openAt(video.path, 300_000).readAll().size)
+    }
+
+    @Test
+    fun saysWhenTheCameraCannotSeek() {
+        val server = Server(mapOf("/file/media/" + video.path to ByteArray(2_000_000)), ranges = false)
+        assertEquals(Problem.NO_STREAMING, problemOf { client(server).openAt(video.path, 1_900_000) })
+        assertEquals(Problem.MEDIA_NOT_FOUND, problemOf { client(server).openAt(photo.path, 0) })
+    }
+
+    @Test
+    fun brokenVideoStreamIsAnError() {
+        val server = Server(mapOf("/file/media/" + video.path to ByteArray(300_000)), cut = true)
+        assertEquals(Problem.INTERRUPTED, problemOf { client(server).openAt(video.path, 0).readAll() })
+    }
+
+    @Test
+    fun previewIsPlayedBeforeTheOriginal() {
+        assertEquals(listOf("/mnt/extsd/DCIM/.thumb/VID_0001.sec", video.path), k28.parsedOptions().playableVersionsOf(video))
     }
 
     @Test

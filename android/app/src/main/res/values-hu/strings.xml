@@ -30,7 +30,7 @@
     <string name="saved_to">Mentve a(z) %1$s mappába.</string>
     <string name="open">Megnyitás</string>
     <string name="no_viewer">Nincs a telefonon olyan app, amely megnyitja. A fájl a(z) %1$s mappában van.</string>
-    <string name="video_help">A videó letöltés után nézhető meg.</string>
+    <string name="video_preview_note">Ez kisebb felbontású előnézet. A letöltött videó teljes minőségű.</string>
     <string name="details_show">Részletek</string>
     <string name="details_hide">Részletek elrejtése</string>
     <string name="details_copy">Jelentés másolása</string>
@@ -84,6 +84,9 @@
     <string name="error_no_media_table">A listában nincs ismert tábla. Ami van: %1$s.</string>
     <string name="error_bad_column">A(z) %1$s táblában nincs ilyen oszlop: %2$s. Ami van: %3$s.</string>
     <string name="error_media_not_found">Ez a felvétel nem található a kamerán: %1$s.</string>
+    <string name="error_no_streaming">Ezt a videót a kameráról közvetlenül nem lehet lejátszani.</string>
+    <string name="error_cannot_play">A telefon itt nem tudja lejátszani a videót (%1$s).</string>
+    <string name="hint_download_video">Töltsd le, és nyisd meg a telefonról.</string>
     <string name="error_profile_invalid">Hibás beállítás: %1$s = %2$s.</string>
     <string name="hint_profile">Javítsd a Beállításokban, vagy állítsd vissza az eredeti értékeket.</string>
     <string name="error_no_space">Nincs elég szabad hely a telefonon.</string>
