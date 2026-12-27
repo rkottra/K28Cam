@@ -12,6 +12,8 @@ local.properties
 *.aab
 *.apk
 *.apks
+apk/
+kepek/
 
 # Titkok: soha ne kerüljenek be
 *.jks

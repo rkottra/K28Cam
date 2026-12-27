@@ -1,0 +1,12 @@
+#!/bin/sh
+# Telepíti az appot, lefuttatja a teljes próbát, és elmenti a képernyőképeket.
+set -u
+app=io.github.rkottra.k28cam
+mkdir -p kepek
+adb install -r apk/app-debug.apk || exit 1
+adb install -r apk/app-debug-androidTest.apk || exit 1
+adb logcat -c
+adb shell am instrument -w $app.test/androidx.test.runner.AndroidJUnitRunner | tee kepek/eredmeny.txt
+adb pull /sdcard/Android/data/$app/files/. kepek/
+adb logcat -d -s AndroidRuntime:E TestRunner:I > kepek/naplo.txt
+grep -q "^OK (" kepek/eredmeny.txt

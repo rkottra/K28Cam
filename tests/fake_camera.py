@@ -47,7 +47,7 @@ def default_files() -> dict[str, bytes]:
 
 
 class FakeCamera:
-    def __init__(self, files=None, missing_status=404, truncate=False, fail_first=0) -> None:
+    def __init__(self, files=None, missing_status=404, truncate=False, fail_first=0, port=0) -> None:
         self.files = default_files() if files is None else files
         self.requests: list[str] = []
         camera = self
@@ -73,7 +73,7 @@ class FakeCamera:
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.port = self.server.server_address[1]
 
     def __enter__(self):

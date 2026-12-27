@@ -1,0 +1,434 @@
+package io.github.rkottra.k28cam
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.media.ExifInterface
+import android.net.Network
+import android.net.Uri
+import android.os.Build
+import android.util.LruCache
+import android.util.Size
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.rkottra.k28cam.core.CameraClient
+import io.github.rkottra.k28cam.core.CameraException
+import io.github.rkottra.k28cam.core.CameraHttp
+import io.github.rkottra.k28cam.core.MediaItem
+import io.github.rkottra.k28cam.core.Problem
+import io.github.rkottra.k28cam.core.Profile
+import io.github.rkottra.k28cam.core.asCameraException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.Proxy
+
+enum class Step { NETWORK, CAMERA, MEDIA }
+enum class StepState { WAITING, RUNNING, DONE, FAILED }
+enum class Screen { CONNECT, GALLERY, VIEWER, SETTINGS }
+
+data class DownloadState(
+    val current: MediaItem? = null,
+    val done: Int = 0,
+    val total: Int = 0,
+    val bytes: Long = 0,
+    val length: Long = -1,
+) {
+    val running: Boolean get() = current != null
+}
+
+data class UiState(
+    val profiles: List<Profile>,
+    val profile: Profile,
+    val password: String,
+    val screen: Screen = Screen.CONNECT,
+    val steps: Map<Step, StepState> = Step.entries.associateWith { StepState.WAITING },
+    val connecting: Boolean = false,
+    val problem: CameraException? = null,
+    val cameraVersion: String = "",
+    /** Ahol a kamera válaszolt, ha nem a profilban megadott címen. */
+    val otherHost: String? = null,
+    val media: List<MediaItem> = emptyList(),
+    val refreshing: Boolean = false,
+    val selected: Set<MediaItem> = emptySet(),
+    val saved: Map<MediaItem, Uri> = emptyMap(),
+    val viewed: MediaItem? = null,
+    val download: DownloadState = DownloadState(),
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = (application as K28CamApp).profiles
+    private val gallery = Gallery(application.contentResolver)
+    private val networks = CameraNetworks(application) { lost -> viewModelScope.launch { onNetworkLost(lost) } }
+
+    private val mutableState = MutableStateFlow(
+        store.all().let { all ->
+            val profile = all.first { it.id == store.selectedId }
+            UiState(all, profile, store.password(profile.id))
+        },
+    )
+    val state = mutableState.asStateFlow()
+
+    private var client: CameraClient? = null
+    private var network: Network? = null
+    private var logs: List<CameraHttp> = emptyList()
+    private var connectJob: Job? = null
+    private var downloadJob: Job? = null
+
+    // A kamera kiszolgálója gyenge, ezért egyszerre csak két képet kérünk.
+    private val imageSlots = Semaphore(2)
+    private val thumbnails = LruCache<String, Bitmap>(200)
+    private val previews = File(application.cacheDir, "previews")
+
+    // --- Csatlakozás ---
+
+    fun connect(joinWifi: Boolean = false) {
+        connectJob?.cancel()
+        connectJob = viewModelScope.launch {
+            mutableState.update {
+                it.copy(
+                    connecting = true, problem = null, otherHost = null, cameraVersion = "",
+                    steps = Step.entries.associateWith { StepState.WAITING },
+                )
+            }
+            var step = Step.NETWORK
+            fun enter(next: Step) {
+                mutableState.update { it.copy(steps = it.steps + (step to StepState.DONE) + (next to StepState.RUNNING)) }
+                step = next
+            }
+            try {
+                enter(Step.NETWORK)
+                val profile = state.value.profile
+                if (joinWifi) networks.join(profile.wifiPrefix, state.value.password)
+                val candidates = networks.candidates(profile.host)
+                if (candidates.isEmpty()) throw CameraException(Problem.NO_CAMERA_WIFI, profile.host)
+
+                enter(Step.CAMERA)
+                val found = findCamera(profile, candidates)
+
+                enter(Step.MEDIA)
+                val media = withContext(Dispatchers.IO) { found.client.listMedia() }
+                clearImages()
+                client = found.client
+                network = found.network
+                mutableState.update {
+                    it.copy(
+                        connecting = false, screen = Screen.GALLERY, media = media, selected = emptySet(), saved = emptyMap(),
+                        steps = Step.entries.associateWith { StepState.DONE }, cameraVersion = found.version,
+                        otherHost = found.host.takeIf { host -> host != profile.host },
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableState.update {
+                    it.copy(connecting = false, problem = e.asCameraException(), steps = it.steps + (step to StepState.FAILED))
+                }
+            }
+        }
+    }
+
+    fun cancelConnect() {
+        connectJob?.cancel()
+        networks.leave()
+        mutableState.update {
+            it.copy(connecting = false, steps = Step.entries.associateWith { StepState.WAITING })
+        }
+    }
+
+    private class Found(val client: CameraClient, val network: Network, val host: String, val version: String)
+
+    /** Előbb a profilban megadott címet próbálja, utána a wifik saját eszközeit. */
+    private suspend fun findCamera(profile: Profile, candidates: List<CameraNetworks.Candidate>): Found =
+        withContext(Dispatchers.IO) {
+            var failure: CameraException? = null
+            logs = emptyList()
+            for (candidate in candidates) {
+                for (host in candidate.hosts) {
+                    ensureActive()
+                    val expected = candidate.direct && host == profile.host
+                    val http = http(profile, candidate.network, host, thorough = expected)
+                    logs = logs + http
+                    val camera = CameraClient(http, host, profile.parsedOptions()) { data, options ->
+                        readMediaPaths(getApplication<Application>().cacheDir, data, options)
+                    }
+                    try {
+                        val version = camera.identify()["version"].orEmpty()
+                        // Az első próba rövid időkorláttal ment, a további kérések már a profil értékeit használják.
+                        val usable = if (expected) camera else {
+                            val full = http(profile, candidate.network, host, thorough = true)
+                            logs = logs + full
+                            CameraClient(full, host, profile.parsedOptions()) { data, options ->
+                                readMediaPaths(getApplication<Application>().cacheDir, data, options)
+                            }
+                        }
+                        return@withContext Found(usable, candidate.network, host, version)
+                    } catch (e: CameraException) {
+                        if (expected && failure == null) failure = e
+                    }
+                }
+            }
+            throw failure ?: CameraException(Problem.NO_CAMERA_WIFI, profile.host)
+        }
+
+    private fun http(profile: Profile, network: Network, host: String, thorough: Boolean) = CameraHttp(
+        host = host,
+        port = profile.port,
+        timeoutSeconds = if (thorough) profile.timeoutSeconds else minOf(profile.timeoutSeconds, 2.0),
+        retries = if (thorough) profile.retries else 0,
+    ) { url -> network.openConnection(url, Proxy.NO_PROXY) as HttpURLConnection }
+
+    private fun onNetworkLost(lost: Network) {
+        if (lost != network) return
+        network = null
+        client = null
+        downloadJob?.cancel()
+        mutableState.update {
+            if (it.screen == Screen.SETTINGS) it else it.copy(
+                screen = Screen.CONNECT, viewed = null, connecting = false,
+                problem = CameraException(Problem.CONNECTION_LOST),
+                steps = Step.entries.associateWith { StepState.WAITING },
+            )
+        }
+    }
+
+    fun disconnect() {
+        connectJob?.cancel()
+        downloadJob?.cancel()
+        client = null
+        network = null
+        networks.leave()
+        mutableState.update {
+            it.copy(
+                screen = Screen.CONNECT, problem = null, connecting = false, media = emptyList(), viewed = null,
+                steps = Step.entries.associateWith { StepState.WAITING },
+            )
+        }
+    }
+
+    // --- Galéria ---
+
+    fun refresh() {
+        val camera = client ?: return
+        if (state.value.refreshing) return
+        viewModelScope.launch {
+            mutableState.update { it.copy(refreshing = true, problem = null) }
+            try {
+                val media = withContext(Dispatchers.IO) { camera.listMedia() }
+                mutableState.update { it.copy(media = media, selected = it.selected.intersect(media.toSet())) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableState.update { it.copy(problem = e.asCameraException()) }
+            } finally {
+                mutableState.update { it.copy(refreshing = false) }
+            }
+        }
+    }
+
+    fun toggle(item: MediaItem) = mutableState.update {
+        it.copy(selected = if (item in it.selected) it.selected - item else it.selected + item)
+    }
+
+    fun selectAll() = mutableState.update { it.copy(selected = it.media.toSet()) }
+
+    fun clearSelection() = mutableState.update { it.copy(selected = emptySet()) }
+
+    fun view(item: MediaItem) = mutableState.update { it.copy(screen = Screen.VIEWER, viewed = item, problem = null) }
+
+    fun closeViewer() = mutableState.update { it.copy(screen = Screen.GALLERY, viewed = null, problem = null) }
+
+    fun dismissProblem() = mutableState.update { it.copy(problem = null) }
+
+    /** Előbb a kamera saját bélyegképét kéri, ha az nincs, akkor a fotóba ágyazottat. */
+    suspend fun thumbnail(item: MediaItem): Bitmap? {
+        thumbnails[item.path]?.let { return it }
+        val camera = client ?: return null
+        return withContext(Dispatchers.IO) {
+            imageSlots.withPermit {
+                val image = attempt { camera.thumbnail(item)?.let(::decode) }
+                    ?: attempt { if (item.isPhoto) camera.photoStart(item)?.let(::embeddedThumbnail) else null }
+                image?.also { thumbnails.put(item.path, it) }
+            }
+        }
+    }
+
+    /** A teljes fotó a képernyőhöz kicsinyítve. */
+    suspend fun preview(item: MediaItem, onProgress: (Float) -> Unit): Result<Bitmap> = withContext(Dispatchers.IO) {
+        try {
+            val camera = client ?: throw CameraException(Problem.CONNECTION_LOST)
+            previews.mkdirs()
+            val file = File(previews, item.path.hashCode().toUInt().toString(16) + "." + item.extension.ifEmpty { "bin" })
+            if (!file.exists()) {
+                camera.download(item, { bytes, length ->
+                    ensureActive()
+                    if (length > 0) onProgress(bytes.toFloat() / length)
+                }) { fileSink(file) }
+            }
+            Result.success(
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                    val scale = PREVIEW_SIZE.toFloat() / maxOf(info.size.width, info.size.height)
+                    if (scale < 1) {
+                        val size = Size((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+                        decoder.setTargetSize(maxOf(size.width, 1), maxOf(size.height, 1))
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e.asCameraException())
+        }
+    }
+
+    private fun fileSink(file: File) = object : CameraHttp.Sink {
+        private val part = File(file.path + ".part")
+        private val stream = part.outputStream()
+        override fun write(buffer: ByteArray, count: Int) = stream.write(buffer, 0, count)
+        override fun commit() {
+            stream.close()
+            part.renameTo(file)
+        }
+
+        override fun close() {
+            stream.close()
+            part.delete()
+        }
+    }
+
+    private fun <T> attempt(action: () -> T?): T? = try {
+        action()
+    } catch (e: CameraException) {
+        null
+    }
+
+    private fun decode(data: ByteArray): Bitmap? = BitmapFactory.decodeByteArray(data, 0, data.size)
+
+    private fun embeddedThumbnail(data: ByteArray): Bitmap? =
+        runCatching { ExifInterface(ByteArrayInputStream(data)).thumbnailBitmap }.getOrNull()
+
+    private fun clearImages() {
+        thumbnails.evictAll()
+        previews.deleteRecursively()
+    }
+
+    // --- Letöltés ---
+
+    fun download(items: Collection<MediaItem>) {
+        val camera = client ?: return
+        if (items.isEmpty() || downloadJob?.isActive == true) return
+        val queue = items.toList()
+        downloadJob = viewModelScope.launch {
+            mutableState.update { it.copy(problem = null, download = DownloadState(queue.first(), 0, queue.size)) }
+            try {
+                queue.forEachIndexed { index, item ->
+                    mutableState.update { it.copy(download = DownloadState(item, index, queue.size)) }
+                    val uri = withContext(Dispatchers.IO) { save(camera, item) { isActive } }
+                    mutableState.update { it.copy(saved = it.saved + (item to uri), selected = it.selected - item) }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableState.update { it.copy(problem = e.asCameraException()) }
+            } finally {
+                mutableState.update { it.copy(download = DownloadState()) }
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    private class AlreadySaved(val uri: Uri) : CancellationException("already saved")
+
+    private fun save(camera: CameraClient, item: MediaItem, active: () -> Boolean): Uri {
+        var saved: Uri? = null
+        var shown = 0L
+        try {
+            camera.download(item, { bytes, length ->
+                if (!active()) throw CancellationException("cancelled")
+                val now = System.nanoTime()
+                if (now - shown > 100_000_000) {
+                    shown = now
+                    mutableState.update { it.copy(download = it.download.copy(bytes = bytes, length = length)) }
+                }
+            }) { length ->
+                gallery.find(item, length)?.let { throw AlreadySaved(it) }
+                gallery.create(item) { saved = it }
+            }
+        } catch (e: AlreadySaved) {
+            return e.uri
+        }
+        return checkNotNull(saved)
+    }
+
+    // --- Profilok ---
+
+    fun openSettings() = mutableState.update { it.copy(screen = Screen.SETTINGS) }
+
+    fun closeSettings() = mutableState.update { it.copy(screen = Screen.CONNECT) }
+
+    fun selectProfile(id: String) {
+        store.selectedId = id
+        reloadProfiles()
+    }
+
+    fun saveProfile(profile: Profile, password: String) {
+        store.save(profile.validated())
+        store.savePassword(profile.id, password)
+        store.selectedId = profile.id
+        reloadProfiles()
+    }
+
+    fun removeProfile(id: String) {
+        store.remove(id)
+        reloadProfiles()
+    }
+
+    fun isBuiltin(id: String) = store.isBuiltin(id)
+
+    private fun reloadProfiles() {
+        val all = store.all()
+        val profile = all.first { it.id == store.selectedId }
+        mutableState.update {
+            it.copy(
+                profiles = all, profile = profile, password = store.password(profile.id), problem = null,
+                steps = Step.entries.associateWith { StepState.WAITING },
+            )
+        }
+    }
+
+    // --- Hibajelentés ---
+
+    /** Másolható technikai összefoglaló. A wifi neve és jelszava nincs benne. */
+    fun report(): String {
+        val s = state.value
+        return buildString {
+            appendLine("K28Cam ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Profile: ${s.profile.id}, ${s.profile.host}:${s.profile.port}, ${s.profile.timeoutSeconds} s, retries ${s.profile.retries}")
+            if (s.cameraVersion.isNotEmpty()) appendLine("Camera: ${s.cameraVersion}")
+            appendLine("Steps: " + s.steps.entries.joinToString { "${it.key}=${it.value}" })
+            s.problem?.let { appendLine("Problem: ${it.message}") }
+            logs.flatMap { it.log }.takeLast(40).forEach { appendLine(it) }
+        }
+    }
+
+    override fun onCleared() {
+        networks.close()
+    }
+
+    private companion object {
+        const val PREVIEW_SIZE = 2400
+    }
+}
