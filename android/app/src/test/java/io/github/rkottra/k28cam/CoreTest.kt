@@ -48,7 +48,8 @@ class CoreTest {
             thread(isDaemon = true) {
                 while (!socket.isClosed) {
                     val client = runCatching { socket.accept() }.getOrNull() ?: break
-                    client.use {
+                    // A kliens a válasz közben is bonthatja a kapcsolatot.
+                    runCatching { client.use {
                         val lines = it.getInputStream().bufferedReader()
                         val path = lines.readLine()?.split(" ")?.get(1) ?: return@use
                         val from = generateSequence { lines.readLine()?.ifEmpty { null } }.toList()
@@ -66,7 +67,7 @@ class CoreTest {
                         out.write("HTTP/1.1 ${if (body == null) missingStatus else found} X\r\nContent-Length: ${data.size}\r\n\r\n".toByteArray())
                         out.write(data, 0, if (cut) data.size / 2 else data.size)
                         out.flush()
-                    }
+                    } }
                 }
             }
         }
