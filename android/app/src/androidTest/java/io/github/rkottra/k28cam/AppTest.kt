@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.regex.Pattern
 import kotlin.math.abs
 
 /**
@@ -148,10 +149,19 @@ class AppTest {
         await(By.text(text(R.string.video_preview_note)))
         awaitVideo(PREVIEW_COLOR)
         shot("10-elonezet")
+        await(By.text(text(R.string.video_original))).click()
+        awaitVideo(VIDEO_COLOR)
+        await(By.desc(text(R.string.back))).click()
+
+        // Lassított felvétel: az eredetivel indul, de az előnézet is választható.
+        await(By.descStartsWith("VID_0008.mp4")).click()
+        awaitVideo(VIDEO_COLOR)
+        await(By.text(text(R.string.video_preview))).click()
+        awaitVideo(PREVIEW_COLOR)
         await(By.desc(text(R.string.back))).click()
 
         // Ennek nincs előnézete, ezért az eredetit játssza.
-        await(By.descStartsWith("VID_0008.mp4")).click()
+        await(By.descStartsWith("VID_0009.mp4")).click()
         awaitVideo(VIDEO_COLOR)
         shot("11-video")
     }
@@ -160,9 +170,33 @@ class AppTest {
     fun explainsWhenTheCameraCannotStream() {
         launch(port = 8083)
         await(By.text(text(R.string.connect))).click()
-        await(By.descStartsWith("VID_0008.mp4")).click()
+        await(By.descStartsWith("VID_0009.mp4")).click()
         await(By.text(text(R.string.error_no_streaming)))
         await(By.text(text(R.string.download)))
+    }
+
+    @Test
+    fun controlsTheCamera() {
+        launch()
+        await(By.text(text(R.string.connect))).click()
+        await(By.text(text(R.string.remote))).click()
+        await(By.text(text(R.string.battery_percent, 76)))
+        await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
+        shot("12-tavkioldo")
+
+        await(By.desc(text(R.string.start_recording))).click()
+        await(By.text(Pattern.compile("00:0[2-9]")))
+        shot("13-felvetel")
+        await(By.desc(text(R.string.stop))).click()
+        await(By.text(text(R.string.finished_count, 1)))
+
+        await(By.text(text(R.string.mode_photo))).click()
+        await(By.desc(text(R.string.take_photo))).click()
+        await(By.text(text(R.string.finished_count, 2)))
+        shot("14-foto-mod")
+
+        await(By.desc(text(R.string.back))).click()
+        await(By.text(text(R.string.gallery_help)))
     }
 
     private fun saved(pattern: String): Int = app.contentResolver.query(
@@ -204,6 +238,6 @@ class AppTest {
         const val LOG = "K28proba"
         const val PREVIEW_COLOR = 0x1F9E5A
         const val VIDEO_COLOR = 0xB0209C
-        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4"
+        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4" + "VID_0009.mp4"
     }
 }

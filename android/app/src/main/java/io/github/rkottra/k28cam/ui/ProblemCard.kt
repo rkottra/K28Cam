@@ -54,6 +54,11 @@ private fun messageOf(problem: Problem): Int = when (problem) {
     Problem.MEDIA_NOT_FOUND -> R.string.error_media_not_found
     Problem.NO_STREAMING -> R.string.error_no_streaming
     Problem.CANNOT_PLAY -> R.string.error_cannot_play
+    Problem.CONTROL_PORT -> R.string.error_control_port
+    Problem.CONTROL_LOGIN -> R.string.error_control_login
+    Problem.CONTROL_PROTOCOL -> R.string.error_control_protocol
+    Problem.CONTROL_NO_ANSWER -> R.string.error_control_no_answer
+    Problem.CONTROL_REFUSED -> R.string.error_control_refused
     Problem.PROFILE_INVALID -> R.string.error_profile_invalid
     Problem.NO_SPACE -> R.string.error_no_space
     Problem.SAVE_FAILED -> R.string.error_save_failed
@@ -75,6 +80,8 @@ private fun hintOf(problem: Problem): Int? = when (problem) {
     Problem.NO_DATABASE -> R.string.hint_no_database
     Problem.BAD_DATABASE -> R.string.hint_bad_database
     Problem.NO_STREAMING, Problem.CANNOT_PLAY -> R.string.hint_download_video
+    Problem.CONTROL_PORT, Problem.CONTROL_LOGIN, Problem.CONTROL_NO_ANSWER -> R.string.hint_control
+    Problem.CONTROL_REFUSED -> R.string.hint_control_refused
     Problem.NO_SPACE -> R.string.hint_no_space
     else -> null
 }

@@ -90,6 +90,7 @@ fun GalleryScreen(state: UiState, model: MainViewModel) {
                     if (selecting) {
                         TextButton(model::selectAll) { Text(stringResource(R.string.select_all)) }
                     } else {
+                        if (state.hasRemote) TextButton(model::openRemote) { Text(stringResource(R.string.remote)) }
                         IconButton(model::refresh, enabled = !state.refreshing) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.refresh))
                         }

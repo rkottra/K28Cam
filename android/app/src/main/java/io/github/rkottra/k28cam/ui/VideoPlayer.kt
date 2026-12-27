@@ -3,9 +3,11 @@ package io.github.rkottra.k28cam.ui
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,7 +52,7 @@ fun VideoPlayer(item: MediaItem, model: MainViewModel) {
     val context = LocalContext.current
     val sources = remember(item) { model.videoSources(item) }
     var current by remember(item) { mutableIntStateOf(0) }
-    var ready by remember(item) { mutableStateOf(false) }
+    val failed = remember(item) { mutableSetOf<Int>() }
     var problem by remember(item) {
         mutableStateOf(if (sources.isEmpty()) CameraException(Problem.CONNECTION_LOST) else null)
     }
@@ -60,12 +63,10 @@ fun VideoPlayer(item: MediaItem, model: MainViewModel) {
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) ready = true
-            }
-
             override fun onPlayerError(error: PlaybackException) {
-                if (current < sources.lastIndex) current++ else problem = explain(error)
+                failed += current
+                val next = sources.indices.firstOrNull { it !in failed }
+                if (next != null) current = next else problem = explain(error)
             }
         }
         player.addListener(listener)
@@ -74,7 +75,7 @@ fun VideoPlayer(item: MediaItem, model: MainViewModel) {
     LaunchedEffect(player, current) {
         val source = sources.getOrNull(current) ?: return@LaunchedEffect
         player.setMediaSource(
-            ProgressiveMediaSource.Factory(source)
+            ProgressiveMediaSource.Factory(source.data)
                 .setLoadErrorHandlingPolicy(RetryOnlyWhenUseful)
                 .createMediaSource(PlayerItem.fromUri("camera:///$current")),
         )
@@ -106,15 +107,34 @@ fun VideoPlayer(item: MediaItem, model: MainViewModel) {
                 update = { it.player = player },
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             )
-            if (ready && current < sources.lastIndex) {
-                Text(
-                    stringResource(R.string.video_preview_note),
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+            if (sources.size > 1) VersionChooser(sources, current) { chosen ->
+                failed.clear()
+                current = chosen
+            }
+        }
+    }
+}
+
+/** Az előnézet gyorsan indul, az eredeti a felvétel valódi minőségét és sebességét mutatja. */
+@Composable
+private fun VersionChooser(sources: List<MainViewModel.VideoSource>, current: Int, onChoose: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            sources.indices.sortedByDescending { sources[it].isPreview }.forEach { index ->
+                FilterChip(
+                    selected = index == current,
+                    onClick = { onChoose(index) },
+                    label = { Text(stringResource(if (sources[index].isPreview) R.string.video_preview else R.string.video_original)) },
                 )
             }
+        }
+        if (sources.getOrNull(current)?.isPreview == true) {
+            Text(
+                stringResource(R.string.video_preview_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

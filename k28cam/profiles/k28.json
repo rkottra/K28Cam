@@ -25,6 +25,12 @@
     "media_prefixes": ["/file/media/", "/"],
     "thumbnail_path": "/mnt/extsd/DCIM/.thumb/{name}{suffix}.thm",
     "thumbnail_suffixes": { "100MEDIA": "a", "101MEDIA": "b", "102MEDIA": "c" },
-    "preview_video_path": "/mnt/extsd/DCIM/.thumb/{name}.sec"
+    "preview_video_path": "/mnt/extsd/DCIM/.thumb/{name}.sec",
+    "mode_column": "mode",
+    "original_first_modes": [1, 3],
+    "control_port": 6666,
+    "control_search_port": 21600,
+    "control_user": "admin",
+    "control_password": "12345"
   }
 }
