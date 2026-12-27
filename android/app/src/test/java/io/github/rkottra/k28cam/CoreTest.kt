@@ -266,12 +266,25 @@ class CoreTest {
     fun namesTheSettingsOfTheCamera() {
         val names = SettingNames(
             """<resources><string-array name="system_setting_keys"><item>ml_device_beep</item><!-- <item>x</item> --><item>ml_device_format</item><item>ml_uj</item></string-array></resources>""",
-            """<resources><string-array name="ml_device_beep"><item>keytone</item><item>High</item><item>Low &amp; soft</item></string-array></resources>""",
+            """<resources><string name="ml_device_beep">keytone</string><string-array name="ml_device_beep"><item>High</item><item>Low &amp; soft</item></string-array></resources>""",
         )
         val found = names.describe(CameraControl.SYSTEM_MODE, mapOf(2 to 4, 1 to -1, 0 to 1))
         assertEquals(
             listOf(SettingNames.Setting("ml_device_beep", 0, "keytone", "Low & soft", 1), SettingNames.Setting("ml_uj", 2, null, null, 4)),
             found,
         )
+    }
+
+    /** Egyenletesen felvett, de egyenetlenül érkező képek egyenletesen jelennek meg. */
+    @Test
+    fun smoothsTheLivePicture() {
+        val pace = Pace(100_000)
+        val late = listOf(0L, 60_000, 5_000, 80_000, 0, 30_000, 90_000, 10_000)
+        val due = late.mapIndexed { i, extra -> pace.dueAt(5_000_000L + i * 48_000, 90_000_000L + i * 48_000 + extra) }
+        due.zipWithNext { a, b -> assertEquals(48_000.0, (b - a).toDouble(), 1_500.0) }
+        late.forEachIndexed { i, extra -> assertTrue(due[i] >= 90_000_000L + i * 48_000 + extra) }
+        // Ha a kamera órája nem jár, a kép akkor sem várhat egy másodpercnél többet.
+        val stuck = Pace(100_000)
+        repeat(200) { i -> assertTrue(stuck.dueAt(0, i * 48_000L) - i * 48_000L <= 100_000) }
     }
 }

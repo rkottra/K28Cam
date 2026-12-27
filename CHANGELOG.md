@@ -12,6 +12,7 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 - Élőkép a távkioldóban, kérésre indítva.
 - A kamera beállításai módonként, csak olvasható oldalon.
 - Rövid, animált nyitóképernyő.
+- Kameratesztek: a lencse forgatásának próbája a szabványos TUTK-üzenettel.
 - Kameratesztek: átmeneti oldal, amely csak olvasó tesztekkel felderíti a kamera képességeit.
 - Állandó aláírókulcs, hogy az új változat a régire telepíthető legyen.
 - Bélyegképek helye a K28-profilban.
@@ -22,6 +23,8 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 ### Javítva
 
+- Kamera beállításai: az értékek felirata eggyel el volt csúszva, például 0 helyett 1-es expozíció látszott.
+- Élőkép: egyenletesebb mozgás kis, tizedmásodperces késleltetéssel.
 - TUTK: az app a kamera üzeneteinek valódi sorszámát igazolja vissza. Eddig a 13. üzenet után a kamera elhallgatott, ezért a felvétel leállítása hibával ért véget.
 - TUTK: a bejelentkezés szükség esetén tiszta kapcsolattal ismétlődik, az app kilépéskor elköszön a kamerától, és a parancsok három ismert formája közül magától megkeresi azt, amelyiket a kamera nyugtázza.
 - A fotók bélyegképei a K28-on `.jpg` kiterjesztésűek, ezért nem kell többször próbálkozni.

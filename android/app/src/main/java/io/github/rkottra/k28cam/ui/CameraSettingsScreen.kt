@@ -111,12 +111,22 @@ private fun Waiting(text: Int) {
 @Composable
 private fun Entry(setting: SettingNames.Setting) {
     val name = NAMES[setting.key]?.let { stringResource(it) } ?: setting.label ?: stringResource(R.string.setting_unknown, setting.index + 1)
-    val value = setting.value?.let { text -> VALUES[text.lowercase()]?.let { stringResource(it) } ?: text } ?: setting.number.toString()
+    val value = setting.value?.let { valueText(it) } ?: stringResource(R.string.value_unknown, setting.number)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
+
+/** A kamera például így írja az időt: 0.5s, 30S, 3 Mins. */
+@Composable
+private fun valueText(text: String): String {
+    VALUES[text.lowercase()]?.let { return stringResource(it) }
+    val (amount, unit) = TIME.matchEntire(text)?.destructured ?: return text
+    return stringResource(if (unit.startsWith("m", ignoreCase = true)) R.string.value_minutes else R.string.value_seconds, amount)
+}
+
+private val TIME = Regex("""(\d+(?:\.\d+)?)\s*(s|min|mins)""", RegexOption.IGNORE_CASE)
 
 private val NAMES = mapOf(
     "ml_record_resolution" to R.string.setting_record_resolution,

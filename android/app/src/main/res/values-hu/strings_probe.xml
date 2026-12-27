@@ -4,7 +4,7 @@
     <string name="probe_title">Kameratesztek</string>
     <string name="probe_run">Összes futtatása</string>
     <string name="probe_copy">Eredmény másolása</string>
-    <string name="probe_help">A tesztek felderítik, mit tud a kamera. Csak olvasnak: a beállítások, a felvételek és a kártya nem változnak. Az élőképteszt néhány másodpercre elindítja a képküldést. Előtte zárd be a gyári appot. Körülbelül két percig tart. Egy eredményre koppintva a teljes szöveg látszik.</string>
+    <string name="probe_help">A tesztek felderítik, mit tud a kamera. Csak olvasnak: a beállítások, a felvételek és a kártya nem változnak. Az egyik teszt megpróbálja balra, majd jobbra forgatni a lencsét: közben nézd a kamerát. Az élőképteszt néhány másodpercre elindítja a képküldést. Előtte zárd be a gyári appot. Körülbelül két percig tart. Egy eredményre koppintva a teljes szöveg látszik.</string>
     <string name="probe_no_camera">A telefon nincs a kamera wifijén. Csatlakozz előbb a kamerához, és gyere vissza ide.</string>
     <string name="probe_progress">%1$d/%2$d kész</string>
     <string name="probe_waiting">Vár</string>
@@ -58,12 +58,15 @@
     <string name="probe_tutk_mode_settings">Az aktuális mód beállításai</string>
     <string name="probe_tutk_system_settings">Rendszerbeállítások</string>
     <string name="probe_tutk_log">A kapcsolat naplója</string>
+    <string name="probe_http_startup">Az indító program</string>
+    <string name="probe_tutk_lens">A lencse forgatása (nézd a kamerát)</string>
     <string name="probe_http_system">Rendszeradatok</string>
     <string name="probe_live_start">Az élőkép fogadása</string>
     <string name="probe_live_format">Az élőkép formátuma</string>
     <string name="probe_phone_system">Rendszer</string>
     <string name="probe_phone_h264">H.264-lejátszás</string>
     <string name="probe_phone_h265">H.265-lejátszás</string>
+    <string name="manual_lens_moved">Elfordult a lencse a forgatási tesztnél?</string>
     <string name="manual_slow_original">Lassan játszódik le a lassított videó, ha az „Eredeti” van kiválasztva?</string>
     <string name="manual_remote_on_screen">Változik a kamera képernyője, amikor az appban nyitva van a Távkioldó?</string>
     <string name="manual_usb_storage">Meghajtóként jelenik meg a kamera, ha USB-n csatlakoztatod?</string>

@@ -62,10 +62,10 @@ def camera_files() -> dict[str, bytes]:
         '<string-array name="system_setting_keys"><item>ml_device_beep</item><item>ml_device_language</item><item>ml_device_format</item></string-array></resources>'
     ).encode()
     files[language + "zh-EN.xml"] = (
-        '<resources><string-array name="ml_record_resolution"><item>Resolution</item><item>5K</item><item>4K</item><item>1080P</item></string-array>'
-        '<string-array name="ml_record_eis"><item>EIS</item><item>Off</item><item>On</item></string-array>'
-        '<string-array name="ml_record_audio"><item>Sound</item><item>OFF</item><item>ON</item></string-array>'
-        '<string-array name="ml_device_beep"><item>keytone</item><item>High</item><item>Middle</item></string-array></resources>'
+        '<resources><string name="ml_record_resolution">Resolution</string><string-array name="ml_record_resolution"><item>5K</item><item>4K</item><item>1080P</item></string-array>'
+        '<string name="ml_record_eis">EIS</string><string-array name="ml_record_eis"><item>Off</item><item>On</item></string-array>'
+        '<string name="ml_record_audio">Sound</string><string-array name="ml_record_audio"><item>OFF</item><item>ON</item></string-array>'
+        '<string name="ml_device_beep">keytone</string><string-array name="ml_device_beep"><item>High</item><item>Middle</item></string-array></resources>'
     ).encode()
     rows = []
     for number in range(7):
