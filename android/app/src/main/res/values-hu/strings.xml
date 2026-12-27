@@ -131,6 +131,17 @@
     <string name="error_control_refused">A kamera nem hajtotta végre a parancsot.</string>
     <string name="hint_control">Zárd be a kamera gyári appját, ha fut, és próbáld újra. Egyszerre egy telefon vezérelheti a kamerát.</string>
     <string name="hint_control_refused">Nézd meg a kártyát és a szabad helyet, és hogy a kamera nincs-e a menüjében.</string>
+    <string name="camera_settings">Kamera beállításai</string>
+    <string name="settings_general">Általános</string>
+    <string name="settings_reading">Beállítások kiolvasása\u2026</string>
+    <string name="settings_read_only">Módosítani a kamera saját menüjében lehet.</string>
+    <string name="setting_unknown">%1$d. beállítás</string>
+    <string name="firmware">Belső program</string>
+    <string name="live_show">Élőkép indítása</string>
+    <string name="live_hide">Élőkép leállítása</string>
+    <string name="live_waiting">Várakozás az élőképre</string>
+    <string name="live_picture">Élőkép</string>
+    <string name="live_failed">A telefon nem tudta megjeleníteni az élőképet.</string>
     <plurals name="media_count">
         <item quantity="one">%d felvétel</item>
         <item quantity="other">%d felvétel</item>

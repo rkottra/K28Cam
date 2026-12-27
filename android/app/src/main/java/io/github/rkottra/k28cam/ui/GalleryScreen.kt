@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,7 +91,10 @@ fun GalleryScreen(state: UiState, model: MainViewModel) {
                     if (selecting) {
                         TextButton(model::selectAll) { Text(stringResource(R.string.select_all)) }
                     } else {
-                        if (state.hasRemote) TextButton(model::openRemote) { Text(stringResource(R.string.remote)) }
+                        if (state.hasRemote) {
+                            TextButton(model::openRemote) { Text(stringResource(R.string.remote)) }
+                            IconButton(model::openCameraSettings) { Icon(Icons.Default.Settings, stringResource(R.string.camera_settings)) }
+                        }
                         IconButton(model::refresh, enabled = !state.refreshing) {
                             Icon(Icons.Default.Refresh, stringResource(R.string.refresh))
                         }

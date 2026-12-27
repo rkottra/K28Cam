@@ -14,6 +14,7 @@
       "/usr/share/app/sdv/net_config.lua",
       "/usr/share/minigui/res/lang/setting_keys.xml"
     ],
+    "setting_keys_path": "/usr/share/minigui/res/lang/setting_keys.xml",
     "language_path": "/usr/share/minigui/res/lang/zh-{code}.xml",
     "language_codes": { "hu": "HG", "en": "EN" },
     "database_paths": [

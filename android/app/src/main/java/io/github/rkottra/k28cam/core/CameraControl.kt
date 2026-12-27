@@ -27,6 +27,8 @@ data class ControlState(
     val seconds: Int? = null,
     /** Parancs után a kamera válaszára vár. */
     val busy: Boolean = false,
+    /** Módonként a kiolvasott beállítások: sorszám és érték. A [CameraControl.SYSTEM_MODE] a kamera általános beállításai. */
+    val settings: Map<Int, Map<Int, Int>> = emptyMap(),
     /** Az elkészült felvételek száma a csatlakozás óta. */
     val finished: Int = 0,
 ) {
@@ -37,7 +39,7 @@ data class ControlState(
 /**
  * A kamera távvezérlése. A [links] az üzenetek lehetséges útjai: sorban próbálja őket, és az elsőt használja, amelyik él.
  * Csak az itt felsorolt parancsokat tudja elküldeni: formázás, törlés, gyári visszaállítás és wifi-átnevezés
- * szándékosan nincs köztük.
+ * szándékosan nincs köztük. A beállításokat csak olvassa.
  */
 class CameraControl(
     private val links: List<ControlLink>,
@@ -47,6 +49,7 @@ class CameraControl(
 
     private enum class Command(val request: Int, val reply: Int) {
         CARD(1607, 1608), MODE(1613, 1614), PHOTO(1632, 1633), RECORD(1634, 1635), STATUS(1636, 1637),
+        MODE_SETTINGS(1617, 1618), SYSTEM_SETTINGS(1619, 1620),
     }
 
     private val lock = Any()
@@ -98,6 +101,19 @@ class CameraControl(
         if (!current.ready || current.busy || current.running || current.mode == mode) return
         begin(mode.code)
         send(Command.MODE, valueAt4(mode.code))
+    }
+
+    /** Kiolvassa egy mód vagy a [SYSTEM_MODE] beállításait. Módosítani szándékosan nem tud. */
+    fun readSettings(mode: Int) {
+        val payload = ByteBuffer.allocate(36).order(ByteOrder.LITTLE_ENDIAN).putInt(0, mode).array()
+        send(if (mode == SYSTEM_MODE) Command.SYSTEM_SETTINGS else Command.MODE_SETTINGS, payload)
+    }
+
+    /** Az élőkép indítása és leállítása. A képkockák a kapcsolat saját útján érkeznek. */
+    fun showLive(on: Boolean) {
+        val active = link ?: throw IOException("closed")
+        if (on) active.send(LIVE_PREPARE, ByteArray(2))
+        active.send(if (on) LIVE_START else LIVE_STOP, ByteArray(8))
     }
 
     private fun begin(value: Int) {
@@ -171,8 +187,21 @@ class CameraControl(
                 }
             }
             Command.PHOTO.reply, Command.RECORD.reply -> onShutter(message)
+            Command.MODE_SETTINGS.reply, Command.SYSTEM_SETTINGS.reply -> onSettings(message)
             EVENT -> onEvent(message)
         }
+    }
+
+    /** A mód, a darabszám, majd érték és sorszám párok. */
+    private fun onSettings(message: ControlMessage) {
+        val mode = message.int(0) ?: return
+        val count = message.int(4)?.takeIf { it in 0..64 } ?: return
+        val values = (0 until count).mapNotNull { i ->
+            val value = message.int(8 + i * 8)
+            val index = message.int(12 + i * 8)
+            if (value == null || index == null) null else index to value
+        }.toMap()
+        update { it.copy(settings = it.settings + (mode to values)) }
     }
 
     private fun onStatus(message: ControlMessage) {
@@ -266,24 +295,28 @@ class CameraControl(
 
     private fun now() = (System.nanoTime() - started) / 1_000_000 + 1
 
-    private companion object {
-        const val EVENT = 1638
-
-        const val CARD_INSERTED = 0
-        const val CARD_REMOVED = 1
-        const val PHOTO_DONE = 4
-        const val RECORD_DONE = 5
-        const val RECORDING = 6
-        const val COUNTDOWN = 8
-
+    companion object {
         const val SYSTEM_MODE = 8
-        const val CHARGING = -1
 
-        const val POLL_MS = 5_000L
-        const val ANSWER_MS = 8_000L
-        const val EXPOSURE_MS = 15_000L
+        private const val LIVE_PREPARE = 0xFF
+        private const val LIVE_START = 0x1FF
+        private const val LIVE_STOP = 0x2FF
+        private const val EVENT = 1638
 
-        fun valueAt4(value: Int): ByteArray =
+        private const val CARD_INSERTED = 0
+        private const val CARD_REMOVED = 1
+        private const val PHOTO_DONE = 4
+        private const val RECORD_DONE = 5
+        private const val RECORDING = 6
+        private const val COUNTDOWN = 8
+
+        private const val CHARGING = -1
+
+        private const val POLL_MS = 5_000L
+        private const val ANSWER_MS = 8_000L
+        private const val EXPOSURE_MS = 15_000L
+
+        private fun valueAt4(value: Int): ByteArray =
             ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(4, value).array()
     }
 }

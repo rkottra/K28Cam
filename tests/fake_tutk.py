@@ -13,6 +13,7 @@ import socket
 import struct
 import threading
 import time
+from pathlib import Path
 
 KEY = b"Charlie is the designer of P2P!!"
 ORDER = {
@@ -21,6 +22,7 @@ ORDER = {
     8: (7, 4, 3, 2, 1, 6, 5, 0),
     16: (11, 9, 8, 15, 13, 10, 12, 14, 2, 1, 5, 0, 6, 4, 7, 3),
 }
+LIVE = Path(__file__).parent / "data" / "elokep.h264"
 UID = b"K28FAKE0000000000001"
 
 
@@ -249,12 +251,13 @@ class FakeTutk:
 
     def stream(self, client) -> None:
         """Másodpercenként 15 képkocka, minden 15. teljes. A nagyok több csomagban mennek."""
+        # Minden képkocka előtt egy határoló van (09), ez a valódi kamera képében nincs benne.
+        pictures = [part[1:] for part in LIVE.read_bytes().split(b"\0\0\0\1\x09")[1:]]
         number, chunk_number = 0, 0
         while self.live_view and self.client == client:
-            key = number % 15 == 0
-            image = (b"\0\0\0\1\x67\x42\0\x1f" + b"\0\0\0\1\x68\xce\x3c\x80" + b"\0\0\0\1\x65" if key else b"\0\0\0\1\x41") + b"\x55" * (5000 if key else 700)
-            info = struct.pack("<HBBBBHII", 78, int(key), 0, 1, 0, 0, 0, number * 66)
-            info += bytes(16) if self.modern else b""
+            image = pictures[number % len(pictures)]
+            info = struct.pack("<HBBBBHII", 78, int(b"\0\0\1\x67" in image[:64]), 0, 1, 0, 0, 0, number * 66)
+            info += bytes(16) if self.style == "extended" else b""  # a K28 leírója 16 bájtos
             data = image + info
             parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
             with self.lock:

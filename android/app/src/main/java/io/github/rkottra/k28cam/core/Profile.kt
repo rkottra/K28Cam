@@ -88,6 +88,11 @@ class Options(text: String) {
             map.keys().asSequence().associateWith { map.optString(it) }
         } ?: emptyMap()
 
+    /** A kamera saját beállításnevei, vagy üres. A nyelvi fájlban a {code} helyére az angol jele kerül. */
+    val settingKeysPath: String = json.optString("setting_keys_path")
+    val settingLabelsPath: String = json.optString("language_path")
+        .replace("{code}", json.optJSONObject("language_codes")?.optString("en")?.ifEmpty { null } ?: "EN")
+
     /** A TCP-s vezérlés portja, vagy null, ha a profil nem ad meg ilyet. */
     val controlPort: Int? = port("control_port")
 

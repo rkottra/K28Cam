@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A rendszer saját nyitóképe is ugyanolyan színű, így nem villan az app nyitóképe előtt. -->
+    <style name="Theme.K28Cam" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:windowSplashScreenBackground">@color/icon_background</item>
+    </style>
+</resources>

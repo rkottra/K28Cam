@@ -34,6 +34,16 @@ class CameraClient(
         throw CameraException(Problem.NO_DATABASE, options.databasePaths.joinToString(", "))
     }
 
+    /** A beállítások nevei, vagy null, ha a kamera vagy a profil nem adja meg. */
+    fun settingNames(): SettingNames? {
+        if (options.settingKeysPath.isEmpty() || options.settingLabelsPath.isEmpty()) return null
+        return try {
+            SettingNames(String(http.get(options.settingKeysPath, 1024 * 1024)), String(http.get(options.settingLabelsPath, 1024 * 1024)))
+        } catch (e: CameraException) {
+            if (e.problem == Problem.NOT_FOUND) null else throw e
+        }
+    }
+
     /** A kamera saját bélyegképe, vagy null, ha nincs. */
     fun thumbnail(item: MediaItem): ByteArray? =
         options.thumbnailFor(item)?.let { path -> firstFound(path) { http.get(it, 4 * 1024 * 1024) } }

@@ -2,7 +2,7 @@
 
 Eszközprofilokra épülő kliens wifis kamerákhoz. Az első támogatott eszköz az 5K Pocket Cam (K28), de az eszközfüggő adatok profilban vannak, nem a kódban.
 
-**Állapot:** 0.5.2, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. A parancssoros **csak olvas**. Az app ezen felül módot vált, fotóz és felvételt indít. Formázni, törölni, gyári állapotot visszaállítani vagy wifit átnevezni egyik sem tud. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet. A videókat is lejátssza. A távkioldót eddig csak utánzott kamerával próbáltuk.
+**Állapot:** 0.6.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. A parancssoros **csak olvas**. Az app ezen felül módot vált, fotóz és felvételt indít. Formázni, törölni, gyári állapotot visszaállítani vagy wifit átnevezni egyik sem tud. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet. A videókat is lejátssza. A távkioldót eddig csak utánzott kamerával próbáltuk.
 
 iPhone-változat nem készül.
 

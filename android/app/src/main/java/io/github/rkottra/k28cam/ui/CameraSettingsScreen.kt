@@ -1,0 +1,173 @@
+package io.github.rkottra.k28cam.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.rkottra.k28cam.MainViewModel
+import io.github.rkottra.k28cam.R
+import io.github.rkottra.k28cam.UiState
+import io.github.rkottra.k28cam.core.CameraControl
+import io.github.rkottra.k28cam.core.CameraMode
+import io.github.rkottra.k28cam.core.SettingNames
+
+/** A kamera beállításai. Csak megmutatja őket, módosítani a kamerán lehet. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun CameraSettingsScreen(state: UiState, model: MainViewModel) {
+    BackHandler(onBack = model::closeCameraSettings)
+    val control = state.control
+    // Először a kamera aktuális módja látszik.
+    LaunchedEffect(control.ready) {
+        if (control.ready) model.readSettings(control.mode?.code ?: CameraControl.SYSTEM_MODE)
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.camera_settings)) },
+                navigationIcon = {
+                    IconButton(model::closeCameraSettings) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            state.problem?.let { problem ->
+                ProblemCard(problem, model::report)
+                Button(model::retryControl, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
+            }
+            if (!control.ready) {
+                if (state.problem == null) Waiting(R.string.remote_connecting)
+                return@Column
+            }
+            Status(control)
+            if (state.cameraVersion.isNotEmpty()) Line(R.string.firmware, state.cameraVersion)
+            HorizontalDivider()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    state.settingsOf == CameraControl.SYSTEM_MODE,
+                    { model.readSettings(CameraControl.SYSTEM_MODE) },
+                    { Text(stringResource(R.string.settings_general)) },
+                )
+                CameraMode.entries.forEach { mode ->
+                    FilterChip(state.settingsOf == mode.code, { model.readSettings(mode.code) }, { Text(stringResource(nameOf(mode))) })
+                }
+            }
+            val values = control.settings[state.settingsOf]
+            if (values == null) {
+                if (state.problem == null) Waiting(R.string.settings_reading)
+            } else {
+                val settings = state.settingNames?.describe(state.settingsOf, values)
+                    ?: values.filterValues { it >= 0 }.map { (index, number) -> SettingNames.Setting(null, index, null, null, number) }
+                settings.forEach { Entry(it) }
+                Text(stringResource(R.string.settings_read_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Waiting(text: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        Text(stringResource(text))
+    }
+}
+
+/** Ismeretlen beállításnál a kamera saját felirata látszik, ha az sincs, a sorszáma. */
+@Composable
+private fun Entry(setting: SettingNames.Setting) {
+    val name = NAMES[setting.key]?.let { stringResource(it) } ?: setting.label ?: stringResource(R.string.setting_unknown, setting.index + 1)
+    val value = setting.value?.let { text -> VALUES[text.lowercase()]?.let { stringResource(it) } ?: text } ?: setting.number.toString()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
+    }
+}
+
+private val NAMES = mapOf(
+    "ml_record_resolution" to R.string.setting_record_resolution,
+    "ml_record_eis" to R.string.setting_record_eis,
+    "ml_camera_distortioncalibration" to R.string.setting_camera_distortioncalibration,
+    "ml_device_motor" to R.string.setting_device_motor,
+    "ml_camera_whitebalance" to R.string.setting_camera_whitebalance,
+    "ml_camera_exposure" to R.string.setting_camera_exposure,
+    "ml_camera_metering" to R.string.setting_camera_metering,
+    "ml_camera_sharpness" to R.string.setting_camera_sharpness,
+    "ml_video_quality" to R.string.setting_video_quality,
+    "ml_camera_iso" to R.string.setting_camera_iso,
+    "ml_camera_timewatermark" to R.string.setting_camera_timewatermark,
+    "ml_record_audio" to R.string.setting_record_audio,
+    "ml_record_slowmotion" to R.string.setting_record_slowmotion,
+    "ml_record_length" to R.string.setting_record_length,
+    "ml_timelapse_resolution" to R.string.setting_timelapse_resolution,
+    "ml_record_interval" to R.string.setting_record_interval,
+    "ml_video_length" to R.string.setting_video_length,
+    "ml_photo_resolution" to R.string.setting_photo_resolution,
+    "ml_photo_countdown" to R.string.setting_photo_countdown,
+    "ml_photo_interval" to R.string.setting_photo_interval,
+    "ml_photo_freq" to R.string.setting_photo_freq,
+    "ml_camera_imagerotation" to R.string.setting_camera_imagerotation,
+    "ml_camera_lightsourcefrequency" to R.string.setting_camera_lightsourcefrequency,
+    "ml_camera_ledindicator" to R.string.setting_camera_ledindicator,
+    "ml_camera_autoscreensaver" to R.string.setting_camera_autoscreensaver,
+    "ml_device_mic2" to R.string.setting_device_mic2,
+    "ml_camera_timedshutdown" to R.string.setting_camera_timedshutdown,
+    "ml_device_beep" to R.string.setting_device_beep,
+    "ml_device_language" to R.string.setting_device_language,
+    "ml_device_datetime_format" to R.string.setting_device_datetime_format,
+)
+
+/** A kulcs a kamera angol felirata kisbetűvel. A számok és méretek fordítás nélkül maradnak. */
+private val VALUES = mapOf(
+    "auto" to R.string.value_auto,
+    "sunny" to R.string.value_sunny,
+    "cloudy" to R.string.value_cloudy,
+    "incandescent" to R.string.value_incandescent,
+    "fluorescence" to R.string.value_fluorescence,
+    "average" to R.string.value_average,
+    "center" to R.string.value_center,
+    "spot" to R.string.value_spot,
+    "matrix" to R.string.value_matrix,
+    "high" to R.string.value_high,
+    "middle" to R.string.value_middle,
+    "low" to R.string.value_low,
+    "off" to R.string.value_off,
+    "on" to R.string.value_on,
+    "unlimited" to R.string.value_unlimited,
+    "built-in" to R.string.value_built_in,
+    "external" to R.string.value_external,
+)
