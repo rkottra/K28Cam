@@ -87,6 +87,8 @@ class Options(text: String) {
             map.keys().asSequence().associateWith { map.optString(it) }
         } ?: emptyMap()
 
+    private val previewVideoPath: String = json.optString("preview_video_path")
+
     fun columnIndex(columns: List<String>): Int = when (pathColumn) {
         is String -> columns.indexOf(pathColumn)
         is Int -> if (pathColumn in columns.indices) pathColumn else -1
@@ -101,6 +103,12 @@ class Options(text: String) {
         return thumbnailPath
             .replace("{name}", item.name.substringBeforeLast('.'))
             .replace("{suffix}", suffix)
+    }
+
+    /** A videó lejátszható változatai: előbb a kis felbontású előnézet, ha a profil megad ilyet, utána az eredeti. */
+    fun playableVersionsOf(item: MediaItem): List<String> = buildList {
+        if (previewVideoPath.isNotEmpty()) add(previewVideoPath.replace("{name}", item.name.substringBeforeLast('.')))
+        add(item.path)
     }
 
     /** A letöltés lehetséges útjai, sorrendben. */

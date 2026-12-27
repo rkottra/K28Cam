@@ -46,6 +46,12 @@ class CameraClient(
             ?: throw CameraException(Problem.MEDIA_NOT_FOUND, item.name)
     }
 
+    fun playableVersionsOf(item: MediaItem): List<String> = options.playableVersionsOf(item)
+
+    fun openAt(devicePath: String, position: Long): CameraHttp.RemoteFile =
+        firstFound(devicePath) { http.openAt(it, position) }
+            ?: throw CameraException(Problem.MEDIA_NOT_FOUND, devicePath.substringAfterLast('/'))
+
     private fun <T : Any> firstFound(devicePath: String, action: (String) -> T): T? {
         for (path in options.urlPathsFor(devicePath)) {
             try {

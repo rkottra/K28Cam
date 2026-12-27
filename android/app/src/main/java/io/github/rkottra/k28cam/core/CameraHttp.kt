@@ -54,6 +54,61 @@ class CameraHttp(
         }
     }
 
+    /**
+     * Folyamatos olvasás a [position] bájttól, lejátszáshoz. Ha a kamera nem tud a fájl közepétől küldeni,
+     * a rövid részt átugorja, hosszabbnál [Problem.NO_STREAMING] hibát jelez.
+     */
+    fun openAt(path: String, position: Long): RemoteFile {
+        refuseChanging(path)
+        return guarded(path) { connection, note ->
+            if (position > 0) connection.setRequestProperty("Range", "bytes=$position-")
+            val status = connection.responseCode
+            note("$status, $position-")
+            if (status == 416) return@guarded RemoteFile(connection, "".byteInputStream(), 0)
+            val length = connection.contentLengthLong
+            val stream = checkedStream(connection, status, path, length)
+            if (position == 0L || status == 206) return@guarded RemoteFile(connection, stream, length)
+            if (position > SKIP_LIMIT) throw CameraException(Problem.NO_STREAMING, path)
+            var left = position
+            while (left > 0) {
+                val skipped = stream.skip(left)
+                if (skipped <= 0) throw CameraException(Problem.INCOMPLETE, position - left, position)
+                left -= skipped
+            }
+            RemoteFile(connection, stream, if (length < 0) -1 else length - position)
+        }
+    }
+
+    /** Megnyitott fájl. A [remaining] a hátralévő bájtok száma, vagy -1, ha a kamera nem közli. */
+    inner class RemoteFile(
+        private val connection: HttpURLConnection,
+        private val stream: InputStream,
+        remaining: Long,
+    ) : AutoCloseable {
+        var remaining = remaining
+            private set
+
+        /** -1 a fájl végén. A túl korán megszakadt kapcsolat hiba. */
+        fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+            if (remaining == 0L) return -1
+            val wanted = if (remaining < 0) count else minOf(count.toLong(), remaining).toInt()
+            val received = try {
+                stream.read(buffer, offset, wanted)
+            } catch (e: IOException) {
+                throw classify(e)
+            }
+            if (received < 0) {
+                if (remaining > 0) throw CameraException(Problem.INTERRUPTED, "-$remaining")
+                return -1
+            }
+            if (remaining > 0) remaining -= received
+            return received
+        }
+
+        // A disconnect nem várja meg a fájl hátralévő részét, a stream bezárása viszont igen.
+        override fun close() = connection.disconnect()
+    }
+
     interface Sink : AutoCloseable {
         fun write(buffer: ByteArray, count: Int)
 
@@ -62,7 +117,7 @@ class CameraHttp(
     }
 
     private fun <T> request(path: String, read: (InputStream, Long) -> T): T {
-        if (FORBIDDEN.any { it in path.lowercase() }) throw CameraException(Problem.NOT_FOUND, path)
+        refuseChanging(path)
         var attempt = 0
         while (true) {
             try {
@@ -75,7 +130,27 @@ class CameraHttp(
         }
     }
 
+    private fun refuseChanging(path: String) {
+        if (FORBIDDEN.any { it in path.lowercase() }) throw CameraException(Problem.NOT_FOUND, path)
+    }
+
     private fun <T> once(path: String, read: (InputStream, Long) -> T): T {
+        var used: HttpURLConnection? = null
+        try {
+            return guarded(path) { connection, note ->
+                used = connection
+                val status = connection.responseCode
+                note(status)
+                val length = connection.contentLengthLong
+                read(checkedStream(connection, status, path, length), length)
+            }
+        } finally {
+            used?.disconnect()
+        }
+    }
+
+    /** Előkészíti a kapcsolatot, és a hibákat érthetővé teszi. Hiba esetén bontja is. */
+    private fun <T> guarded(path: String, action: (HttpURLConnection, (Any) -> Unit) -> T): T {
         val started = System.nanoTime()
         fun note(result: Any) = synchronized(entries) {
             entries.addLast("GET $host:$port$path -> $result (${(System.nanoTime() - started) / 1_000_000} ms)")
@@ -90,31 +165,32 @@ class CameraHttp(
             connection.useCaches = false
             connection.setRequestProperty("Connection", "close")
             connection.setRequestProperty("Accept-Encoding", "identity")
-            val status = connection.responseCode
-            note(status)
-            if (status == 404) throw CameraException(Problem.NOT_FOUND, path)
-            if (status != 200) throw CameraException(Problem.HTTP_STATUS, status, path)
-            val length = connection.contentLengthLong
-            val stream = connection.inputStream.buffered(CHUNK)
-            // Egyes kamerák 200-as kóddal, szövegben jelzik a hiányzó fájlt.
-            if (length in -1 until MISSING_LIMIT) {
-                stream.mark(MISSING_LIMIT)
-                val start = stream.readUpTo(MISSING_TEXT.length)
-                stream.reset()
-                if (String(start, Charsets.ISO_8859_1).equals(MISSING_TEXT, ignoreCase = true)) {
-                    throw CameraException(Problem.NOT_FOUND, path)
-                }
-            }
-            return read(stream, length)
+            return action(connection, ::note)
         } catch (e: CameraException) {
+            connection.disconnect()
             throw e
         } catch (e: IOException) {
+            connection.disconnect()
             val failure = classify(preciseCause(e))
             note(failure.message ?: failure.problem)
             throw failure
-        } finally {
-            connection.disconnect()
         }
+    }
+
+    private fun checkedStream(connection: HttpURLConnection, status: Int, path: String, length: Long): InputStream {
+        if (status == 404) throw CameraException(Problem.NOT_FOUND, path)
+        if (status != 200 && status != 206) throw CameraException(Problem.HTTP_STATUS, status, path)
+        val stream = connection.inputStream.buffered(CHUNK)
+        // Egyes kamerák 200-as kóddal, szövegben jelzik a hiányzó fájlt.
+        if (length in -1 until MISSING_LIMIT) {
+            stream.mark(MISSING_LIMIT)
+            val start = stream.readUpTo(MISSING_TEXT.length)
+            stream.reset()
+            if (String(start, Charsets.ISO_8859_1).equals(MISSING_TEXT, ignoreCase = true)) {
+                throw CameraException(Problem.NOT_FOUND, path)
+            }
+        }
+        return stream
     }
 
     private fun preciseCause(e: IOException): IOException {
@@ -144,6 +220,7 @@ class CameraHttp(
         const val MAX_IN_MEMORY = 32 * 1024 * 1024
         const val CHUNK = 64 * 1024
         const val LOG_SIZE = 40
+        const val SKIP_LIMIT = 1024 * 1024L
         const val MISSING_LIMIT = 512
         const val MISSING_TEXT = "error 404"
 

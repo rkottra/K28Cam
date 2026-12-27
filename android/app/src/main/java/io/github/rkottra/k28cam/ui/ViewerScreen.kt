@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.rkottra.k28cam.Gallery
 import io.github.rkottra.k28cam.MainViewModel
@@ -93,9 +92,7 @@ fun ViewerScreen(item: MediaItem, state: UiState, model: MainViewModel) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             state.problem?.let { ProblemCard(it, model::report, Modifier.padding(16.dp), model::dismissProblem) }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (item.isPhoto) Photo(item, model) else Text(
-                    stringResource(R.string.video_help), Modifier.padding(32.dp), textAlign = TextAlign.Center,
-                )
+                if (item.isPhoto) Photo(item, model) else VideoPlayer(item, model)
             }
         }
     }

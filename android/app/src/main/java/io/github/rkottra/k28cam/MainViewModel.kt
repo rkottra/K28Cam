@@ -293,6 +293,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** A videó lejátszható változatai, a legkisebbel kezdve. Üres, ha már nincs kapcsolat. */
+    fun videoSources(item: MediaItem): List<CameraDataSource.Factory> {
+        val camera = client ?: return emptyList()
+        return camera.playableVersionsOf(item).map { CameraDataSource.Factory(camera, it) }
+    }
+
     private fun fileSink(file: File) = object : CameraHttp.Sink {
         private val part = File(file.path + ".part")
         private val stream = part.outputStream()
