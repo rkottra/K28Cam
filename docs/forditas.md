@@ -9,4 +9,6 @@ A feliratok a `k28cam/locales` mappában vannak, nyelvenként egy JSON-fájlban.
 
 A fordítás lehet hiányos. Ami kimarad, angolul jelenik meg. A magyar és az angol mindig teljes, ezt teszt ellenőrzi.
 
-Az androidos app is így működik majd: nyelvenként egy `strings.xml`, a hiányzó szövegek helyén angol.
+## Android
+
+Másold le az `android/app/src/main/res/values/strings.xml` fájlt egy `values-<nyelvkód>` mappába, például `values-de`, és fordítsd le. Az app nyelvválasztójába magától bekerül. Itt is angolul jelenik meg, ami kimarad.

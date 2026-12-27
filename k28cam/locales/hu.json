@@ -46,7 +46,7 @@
   "hint.bad_database": "Próbáld újra úgy, hogy a kamera éppen nem rögzít.",
   "error.no_media_table": "A listában nincs ismert tábla. Ami van: {tables}.",
   "hint.no_media_table": "A profil media_tables mezőjét kell pontosítani.",
-  "error.bad_column": "A(z) {table} táblában nincs {column}. oszlop.",
+  "error.bad_column": "A(z) {table} táblában nincs ilyen oszlop: {column}. Ami van: {columns}.",
   "hint.bad_column": "A profil path_column mezőjét kell pontosítani.",
   "error.media_not_found": "A felvétel nem tölthető le: {name}.",
   "hint.media_not_found": "A profil media_prefixes mezőjét kell pontosítani. A kipróbált utak a --details kapcsolóval látszanak.",

@@ -96,6 +96,17 @@ class MediaTests(unittest.TestCase):
             items = adapter_for(camera).list_media()
         self.assertEqual([(i.path, i.kind) for i in items], [(PHOTO, "photo"), (VIDEO, "video")])
 
+    def test_path_column_by_name_or_number(self):
+        with FakeCamera() as camera:
+            for column in ("file", 2):
+                options = {**resolve("k28").options, "path_column": column}
+                self.assertEqual(len(adapter_for(camera, options=options).list_media()), 2)
+            for column in ("nincs", 9, -1):
+                options = {**resolve("k28").options, "path_column": column}
+                with self.subTest(column), self.assertRaises(CameraError) as caught:
+                    adapter_for(camera, options=options).list_media()
+                self.assertEqual(caught.exception.code, "bad_column")
+
     def test_second_database_path(self):
         files = default_files()
         files["/tmp/.data/sqlite/sunxi.db"] = files.pop("/tmp/data/.data/sqlite/sunxi.db")
@@ -209,7 +220,7 @@ class ReportTests(unittest.TestCase):
     def test_report_has_schema_but_no_file_names(self):
         with FakeCamera() as camera:
             text = diagnostics.report(adapter_for(camera), "hu")
-        self.assertIn("MediaFile100(id, kind, file)", text)
+        self.assertIn("MediaFile100(id, group_id, file, mode, type, time)", text)
         self.assertIn('key="ml_record"', text)
         self.assertNotIn("IMG_0002", text)
         self.assertNotIn("nagyontitkos", text)

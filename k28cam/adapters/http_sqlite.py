@@ -20,6 +20,15 @@ def _quote_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _column_index(column: object, columns: list[str]) -> int | None:
+    """Az oszlop megadható névvel vagy nullától számolt sorszámmal."""
+    if isinstance(column, str):
+        return columns.index(column) if column in columns else None
+    if isinstance(column, int) and not isinstance(column, bool) and 0 <= column < len(columns):
+        return column
+    return None
+
+
 class HttpSqliteAdapter(CameraAdapter):
     def __init__(self, profile: Profile) -> None:
         super().__init__(profile)
@@ -72,7 +81,7 @@ class HttpSqliteAdapter(CameraAdapter):
 
     def list_media(self) -> list[MediaFile]:
         wanted = self._option("media_tables", list)
-        index = self.options.get("path_column", 2)
+        column = self.options.get("path_column", 2)
         items: dict[str, MediaFile] = {}
         with self._opened() as db:
             tables = self._tables(db)
@@ -81,8 +90,9 @@ class HttpSqliteAdapter(CameraAdapter):
                 raise CameraError("no_media_table", tables=", ".join(tables) or "-")
             for table in present:
                 columns = tables[table]
-                if not isinstance(index, int) or index >= len(columns):
-                    raise CameraError("bad_column", table=table, column=index)
+                index = _column_index(column, columns)
+                if index is None:
+                    raise CameraError("bad_column", table=table, column=column, columns=", ".join(columns))
                 order = ' ORDER BY "id" DESC' if "id" in columns else ""
                 for row in db.execute(f"SELECT * FROM {_quote_identifier(table)}{order}"):
                     path = row[index]

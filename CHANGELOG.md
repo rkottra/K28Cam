@@ -4,6 +4,15 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 ## [Kiadatlan]
 
+### Új
+
+- Android-app, első változat: csatlakozás, galéria, letöltés.
+- Bélyegképek helye a K28-profilban.
+
+### Változott
+
+- A fájllista útvonal-oszlopa névvel is megadható. A K28-profil a kameráról kapott szerkezetet követi.
+
 ## [0.1.0] - kiadás előtt
 
 ### Új

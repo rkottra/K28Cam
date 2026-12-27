@@ -10,7 +10,7 @@ Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
 | `host`, `http_port` | a kamera címe és portja |
 | `timeout` | időkorlát másodpercben |
 | `retries` | ennyiszer próbálkozik újra sikertelen kérés után |
-| `wifi_name_prefix` | a kamera wifijének neve ezzel kezdődik; az androidos app fogja használni |
+| `wifi_name_prefix` | a kamera wifijének neve ezzel kezdődik; az androidos app ez alapján keresi |
 | `bind_address` | a gép saját címe a kamera wifijén; üresen a program választ |
 | `options` | az illesztőmodul saját beállításai |
 
@@ -23,7 +23,9 @@ Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
 | `language_path`, `language_codes` | a kamera nyelvi fájljai; hiányuk nem hiba |
 | `database_paths` | a fájllista lehetséges helyei, sorrendben |
 | `media_tables` | a felvételek táblái, a legújabb elöl |
-| `path_column` | az útvonal oszlopának sorszáma, nullától |
+| `path_column` | az útvonal oszlopának neve, vagy a sorszáma nullától |
 | `media_prefixes` | a letöltési utak lehetséges eleje, sorrendben |
+| `thumbnail_path` | a bélyegképek helye; `{name}` a fájl neve kiterjesztés nélkül, `{suffix}` a mappához tartozó jel; elhagyható |
+| `thumbnail_suffixes` | mappánként a fotók bélyegképének jele; videónál üres |
 
 A wifi jelszavát ne írd a profilba. Ismeretlen mezőre a program hibát jelez, így az elírás nem marad rejtve.
