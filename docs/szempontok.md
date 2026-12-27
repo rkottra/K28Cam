@@ -12,7 +12,8 @@
 ## Sorrend
 
 - [x] Parancssoros próba: kapcsolatteszt, lista, letöltés
-- [ ] Kipróbálás valódi K28-cal, a profil pontosítása
+- [x] A fájllista beolvasása valódi K28-ról
+- [ ] Letöltés valódi K28-ról
 - [ ] Android, első változat: csatlakozás, galéria, letöltés
 - [ ] Android, második változat: távkioldó, módváltás, beállítások
 - [ ] Android, harmadik változat: élőkép

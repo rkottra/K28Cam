@@ -46,7 +46,7 @@
   "hint.bad_database": "Try again while the camera is not recording.",
   "error.no_media_table": "The list has no known table. Found: {tables}.",
   "hint.no_media_table": "Adjust media_tables in the profile.",
-  "error.bad_column": "Table {table} has no column {column}.",
+  "error.bad_column": "Table {table} has no such column: {column}. Found: {columns}.",
   "hint.bad_column": "Adjust path_column in the profile.",
   "error.media_not_found": "The recording cannot be downloaded: {name}.",
   "hint.media_not_found": "Adjust media_prefixes in the profile. --details shows the paths tried.",

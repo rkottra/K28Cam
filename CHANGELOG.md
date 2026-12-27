@@ -4,6 +4,10 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 ## [Kiadatlan]
 
+### Változott
+
+- A fájllista útvonal-oszlopa névvel is megadható. A K28-profil a kameráról kapott szerkezetet követi.
+
 ## [0.1.0] - kiadás előtt
 
 ### Új

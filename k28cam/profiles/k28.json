@@ -21,7 +21,7 @@
       "/tmp/.data/sqlite/sunxi.db"
     ],
     "media_tables": ["MediaFile102", "MediaFile101", "MediaFile100"],
-    "path_column": 2,
+    "path_column": "file",
     "media_prefixes": ["/file/media/", "/"]
   }
 }

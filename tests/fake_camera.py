@@ -14,12 +14,20 @@ PHOTO = "/mnt/extsd/DCIM/100MEDIA/IMG_0002.jpg"
 VIDEO = "/mnt/extsd/DCIM/100MEDIA/VID_0001.mp4"
 
 
-def media_database(rows=((1, "a", VIDEO), (2, "b", PHOTO)), table="MediaFile100") -> bytes:
+# Ugyanaz a szerkezet, mint a valódi K28 fájllistájában.
+COLUMNS = (
+    "id INTEGER PRIMARY KEY autoincrement, group_id INTEGER, file VARCHAR(128), "
+    "mode INTEGER, type INTEGER, time INTEGER"
+)
+ROWS = ((0, 0, VIDEO, 0, 0, 12), (1, 0, PHOTO, 5, 1, 0))
+
+
+def media_database(rows=ROWS, table="MediaFile100") -> bytes:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "db"
         db = sqlite3.connect(path)
-        db.execute(f"CREATE TABLE {table} (id INTEGER, kind TEXT, file TEXT)")
-        db.executemany(f"INSERT INTO {table} VALUES (?, ?, ?)", rows)
+        db.execute(f"CREATE TABLE {table} ({COLUMNS})")
+        db.executemany(f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?)", rows)
         db.commit()
         db.close()
         return path.read_bytes()
