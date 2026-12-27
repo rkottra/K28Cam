@@ -14,7 +14,7 @@
 - [x] Parancssoros próba: kapcsolatteszt, lista, letöltés
 - [x] A fájllista beolvasása valódi K28-ról
 - [x] A letöltési út ellenőrzése valódi K28-on
-- [ ] Az Android-app kipróbálása valódi K28-cal
+- [x] Az Android-app kipróbálása valódi K28-cal: wifi megkeresése, csatlakozás, bélyegképek, nagy kép
 - [ ] Állandó aláírókulcs, hogy az új változat a régire telepíthető legyen
 - [x] Android, első változat: csatlakozás, galéria, letöltés
 - [ ] Android, második változat: távkioldó, módváltás, beállítások
