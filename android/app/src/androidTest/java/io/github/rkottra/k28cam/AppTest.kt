@@ -61,8 +61,15 @@ class AppTest {
         scenario.onActivity { localized = it }
     }
 
-    private fun await(selector: BySelector, seconds: Int = 20): UiObject2 =
-        device.wait(Until.findObject(selector), seconds * 1000L) ?: fail("Nem jelent meg: $selector")
+    /** Az akadálymentes felület gyorsítótára néha elavul. A szolgáltatás adatainak újbóli megadása kiüríti. */
+    private fun await(selector: BySelector, seconds: Int = 20): UiObject2 {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        repeat(seconds) {
+            device.wait(Until.findObject(selector), 1000L)?.let { return it }
+            automation.serviceInfo = automation.serviceInfo
+        }
+        fail("Nem jelent meg: $selector")
+    }
 
     private fun fail(message: String): Nothing {
         shot("hiba")
