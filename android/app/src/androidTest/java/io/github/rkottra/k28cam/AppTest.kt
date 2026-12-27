@@ -196,9 +196,9 @@ class AppTest {
         await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
         shot("12-tavkioldo")
 
-        val tracking = By.checkable(true).hasDescendant(By.text(text(R.string.face_tracking)))
-        await(tracking.checked(false)).click()
-        await(By.copy(tracking).checked(true))
+        fun tracking(on: Boolean) = By.checkable(true).checked(on).hasDescendant(By.text(text(R.string.face_tracking)))
+        await(tracking(false)).click()
+        await(tracking(true))
         shot("19-arckovetes")
 
         await(By.text(text(R.string.live_show))).click()
