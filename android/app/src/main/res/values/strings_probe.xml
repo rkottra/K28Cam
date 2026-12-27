@@ -57,6 +57,8 @@
     <string name="probe_tutk_card">Card size</string>
     <string name="probe_tutk_mode_settings">Settings of the current mode</string>
     <string name="probe_tutk_system_settings">System settings</string>
+    <string name="probe_tutk_log">Connection log</string>
+    <string name="probe_http_system">System information</string>
     <string name="probe_live_start">Receiving the live picture</string>
     <string name="probe_live_format">Format of the live picture</string>
     <string name="probe_phone_system">System</string>

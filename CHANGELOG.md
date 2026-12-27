@@ -17,6 +17,12 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 - A fájllista útvonal-oszlopa névvel is megadható. A K28-profil a kameráról kapott szerkezetet követi.
 
+### Javítva
+
+- TUTK: a bejelentkezés szükség esetén tiszta kapcsolattal ismétlődik, az app kilépéskor elköszön a kamerától, és a parancsok három ismert formája közül magától megkeresi azt, amelyiket a kamera nyugtázza.
+- A fotók bélyegképei a K28-on `.jpg` kiterjesztésűek, ezért nem kell többször próbálkozni.
+- Kameratesztek: a beállítások neve és felirata helyes, a kapcsolat naplója is látszik.
+
 ## [0.1.0] - kiadás előtt
 
 ### Új

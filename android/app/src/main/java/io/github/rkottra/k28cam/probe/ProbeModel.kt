@@ -10,6 +10,7 @@ import io.github.rkottra.k28cam.core.Profile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -45,7 +46,8 @@ class ProbeModel(application: Application) : AndroidViewModel(application) {
                     mutableState.update { it.copy(noCamera = true) }
                     return@launch
                 }
-                CameraProbes(getApplication(), network, host, profile).use { probes ->
+                val probes = CameraProbes(getApplication(), network, host, profile)
+                try {
                     mutableState.update { it.copy(rows = probes.all.map(::ProbeRow)) }
                     probes.all.forEachIndexed { index, probe ->
                         set(index) { it.copy(state = ProbeState.RUNNING) }
@@ -54,6 +56,9 @@ class ProbeModel(application: Application) : AndroidViewModel(application) {
                         val millis = (System.nanoTime() - started) / 1_000_000
                         set(index) { it.copy(state = result.state, detail = result.detail, millis = millis) }
                     }
+                } finally {
+                    // Megszakításkor is el kell köszönni a kamerától, hogy ne maradjon foglalt.
+                    withContext(NonCancellable + Dispatchers.IO) { probes.close() }
                 }
             } finally {
                 mutableState.update { it.copy(running = false) }

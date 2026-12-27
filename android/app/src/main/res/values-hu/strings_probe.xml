@@ -57,6 +57,8 @@
     <string name="probe_tutk_card">A kártya mérete</string>
     <string name="probe_tutk_mode_settings">Az aktuális mód beállításai</string>
     <string name="probe_tutk_system_settings">Rendszerbeállítások</string>
+    <string name="probe_tutk_log">A kapcsolat naplója</string>
+    <string name="probe_http_system">Rendszeradatok</string>
     <string name="probe_live_start">Az élőkép fogadása</string>
     <string name="probe_live_format">Az élőkép formátuma</string>
     <string name="probe_phone_system">Rendszer</string>

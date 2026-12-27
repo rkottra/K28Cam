@@ -32,18 +32,24 @@ class TutkControlLink(
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var closed = false
     private val sendLock = Any()
-    private val session = System.nanoTime().let { seed -> ByteArray(8).apply { putIntLe(0, seed.toInt()); putIntLe(4, (seed shr 32).toInt()) } }
+    private var session = ByteArray(8)
+    private var open = false
 
     private lateinit var camera: InetAddress
     private var cameraPort = port
-    private var modern = false
     private var heard = 0L
+
+    /** A parancsok három ismert formája. A bejelentkezési válasz utal rá, melyiket érti a kamera, a biztos jel a nyugta. */
+    private enum class Format { CLASSIC, MODERN, EXTENDED }
+    private var formats = Format.entries.toList()
+    private var format = Format.CLASSIC
+    private var confirmed = false
+    private var newLogin = false
 
     // Csatornánkénti csomagsorszámok.
     private val sequence = IntArray(2)
     private var sentCommands = 0
     private var sentCounted = 0
-    private var receivedCommand = 0
     private val media = TutkMedia()
 
     /** A kamera protokollja és SDK-változata, csatlakozás után. */
@@ -51,13 +57,15 @@ class TutkControlLink(
         private set
 
     // Egyszerre egy parancs van úton, amíg a kamera nem nyugtázza.
-    private class Pending(val type: Int, val packet: ByteArray, val number: Int, var sentAt: Long = 0, var tries: Int = 0)
+    private class Pending(val type: Int, val payload: ByteArray, var packet: ByteArray, var sentAt: Long = 0, var tries: Int = 0)
     private val waiting = ArrayDeque<Pair<Int, ByteArray>>()
     private var pending: Pending? = null
     private val recent = ArrayDeque<Int>()
 
+    /** Szól a kamerának is, különben az még egy ideig foglaltnak tartja a kapcsolatot. Hálózati szálon kell hívni. */
     override fun close() {
         closed = true
+        runCatching { if (open) sendGoodbye() }
         runCatching { socket?.close() }
     }
 
@@ -72,55 +80,86 @@ class TutkControlLink(
         camera = InetAddress.getByName(host)
 
         val uid = findCamera()
-        val reply = exchange({ it.isType(FOUND) && it.size >= 36 }, { listOf(hello(uid, DIRECT_SEARCH)) })
-            ?: throw CameraException(Problem.CONTROL_PORT, host, "UDP $port")
-        modern = (reply[2].toInt() and 0xff) >= MODERN_VERSION
-        version = "${reply[2].toInt() and 0xff}, SDK ${sdkOf(reply)}"
-        log.note("TUTK protokoll $version")
+        // A kamera nem mindig fogadja elsőre a bejelentkezést. Ilyenkor tisztán, új kapcsolattal próbáljuk újra.
+        val until = millis() + maxOf((timeoutSeconds * 2000).toLong(), MIN_CONNECT_MS)
+        var round = 0
+        while (millis() < until) {
+            val reply = startSession(uid)
+            if (reply != null) {
+                newLogin = reply[29].toInt() == NEW_LOGIN
+                formats = if (newLogin) listOf(Format.MODERN, Format.EXTENDED, Format.CLASSIC) else Format.entries.toList()
+                format = formats.first()
+                log.note("bejelentkezve (${++round}. kör), válasz ${reply.copyOfRange(28, reply.size).hex(60)}")
+                heard = millis()
+                if (newLogin) writeOn(0, counters())
+                return
+            }
+            log.note("${++round}. kör: nincs válasz a bejelentkezésre")
+            sendGoodbye()
+        }
+        throw CameraException(Problem.CONTROL_LOGIN, host)
+    }
 
-        val started = exchange(
-            { it.size >= 84 && it[8].toInt() == 8 && it[28].toInt() == 0 && it[29].toInt() in LOGIN_REPLIES },
-            { attempt ->
-                // A kapcsolat megnyitását is ismételjük, ha a kamera nem felel.
-                val open = if (attempt % 2 == 0) listOf(hello(uid, DIRECT_CONNECT)) else emptyList()
-                open + login(first = true) + login(first = false)
-            },
-        ) ?: throw CameraException(Problem.CONTROL_LOGIN, host)
-        log.note("bejelentkezve, ${started.size} bájt")
-        heard = millis()
+    private fun startSession(uid: ByteArray): ByteArray? {
+        val seed = System.nanoTime() xor (System.currentTimeMillis() shl 20)
+        session = ByteArray(8).apply { putIntLe(0, seed.toInt()); putIntLe(4, (seed shr 32).toInt()) }
+        sequence.fill(0)
+        val found = exchange({ it.isType(FOUND) && it.size >= 36 }, 2_000) { listOf(hello(uid, DIRECT_SEARCH)) }
+            ?: throw CameraException(Problem.CONTROL_PORT, host, "UDP $port")
+        if (version.isEmpty()) {
+            version = "${found[2].toInt() and 0xff}, SDK ${sdkOf(found)}"
+            log.note("TUTK protokoll $version")
+        }
+        open = true
+        // A kapcsolatkérés csak egyszer mehet ki: az ismétlése a kamerán újrakezdené a folyamatot.
+        write(hello(uid, DIRECT_CONNECT))
+        return exchange(
+            { it.size >= 60 && it[8].toInt() == 8 && it[14].toInt() == 0 && it[28].toInt() == 0 && it[29].toInt() in LOGIN_REPLIES },
+            LOGIN_MS,
+        ) { attempt -> if (attempt == 0) emptyList() else listOf(login(first = true), login(first = false)) }
+    }
+
+    private fun sendGoodbye() {
+        open = false
+        val packet = ByteArray(24)
+        packet.putBytes(0, 0x04, 0x02, 0x19, 0x0a, 0x08)
+        packet.putBytes(8, 0x17, 0x04, 0x21)
+        session.copyInto(packet, 16)
+        repeat(3) { write(packet) }
     }
 
     /** A kamera azonosítója 20 bájt. A régi és az új keresőüzenetet is elküldi, mert nem tudni, melyiket érti. */
     private fun findCamera(): ByteArray {
         val hosts = (listOf(host) + searchHosts).distinct()
-        val reply = exchange(
-            { it.isType(FOUND) && it.size >= 36 && it[16].toInt() != 0 },
-            { attempt ->
-                for (target in hosts) {
-                    runCatching { write(searchNew(attempt), InetAddress.getByName(target), port) }
-                        .onFailure { log.note("keresés, $target: ${it.message}") }
-                    runCatching { write(hello(ByteArray(20), SEARCH), InetAddress.getByName(target), port) }
-                }
-                emptyList()
-            },
-        ) ?: throw CameraException(Problem.CONTROL_PORT, host, "UDP $port")
+        val found: (ByteArray) -> Boolean = { it.isType(FOUND) && it.size >= 36 && it[16].toInt() != 0 }
+        val reply = exchange(found, (timeoutSeconds * 1000).toLong()) { attempt ->
+            for (target in hosts) {
+                runCatching { write(searchNew(attempt), InetAddress.getByName(target), port) }
+                    .onFailure { log.note("keresés, $target: ${it.message}") }
+                runCatching { write(hello(ByteArray(20), SEARCH), InetAddress.getByName(target), port) }
+            }
+            emptyList()
+        } ?: throw CameraException(Problem.CONTROL_PORT, host, "UDP $port")
         log.note("kamera megtalálva, ${reply.size} bájt, port $cameraPort")
         return reply.copyOfRange(16, 36)
     }
 
-    /** Fél másodpercenként ismétli a kérést, amíg a várt válasz meg nem jön vagy le nem jár az idő. */
-    private fun exchange(expected: (ByteArray) -> Boolean, request: (Int) -> List<ByteArray>): ByteArray? {
-        val until = millis() + (timeoutSeconds * 1000).toLong()
+    /** Rendszeresen ismétli a kérést, amíg a várt válasz meg nem jön vagy le nem jár az idő. */
+    private fun exchange(expected: (ByteArray) -> Boolean, limit: Long, request: (Int) -> List<ByteArray>): ByteArray? {
+        val until = millis() + limit
         var next = 0L
         var attempt = 0
         while (millis() < until) {
+            if (closed) throw IOException("closed")
             if (millis() >= next) {
                 request(attempt++).forEach { write(it) }
                 next = millis() + RETRY_MS
             }
             val packet = read() ?: continue
             if (expected(packet)) return packet
-            if (!answerPing(packet)) log.note("? ${describe(packet)}")
+            // A keresésre több válasz is jön, ezek nem érdekesek.
+            if (!packet.isType(FOUND)) log.note("? ${describe(packet)}")
+            answerPing(packet)
         }
         return null
     }
@@ -147,6 +186,11 @@ class TutkControlLink(
             pending?.let { current ->
                 if (time - current.sentAt > RESEND_MS) {
                     if (current.tries >= RESENDS) throw CameraException(Problem.CONTROL_NO_ANSWER)
+                    if (!confirmed && current.tries % 2 == 0) {
+                        format = formats[(formats.indexOf(format) + 1) % formats.size]
+                        log.note("nincs nyugta, másik forma: $format")
+                        current.packet = command(current.type, current.payload)
+                    }
                     transmit(current)
                 }
             }
@@ -158,8 +202,7 @@ class TutkControlLink(
     private fun pushNext() {
         if (pending != null) return
         val (type, payload) = waiting.removeFirstOrNull() ?: return
-        val number = if (modern) sentCommands else ++sentCommands
-        pending = Pending(type, command(type, payload, number), number).also(::transmit)
+        pending = Pending(type, payload, command(type, payload)).also(::transmit)
     }
 
     private fun transmit(item: Pending) {
@@ -168,12 +211,18 @@ class TutkControlLink(
         writeOn(0, item.packet)
     }
 
-    private fun acknowledge() {
-        synchronized(sendLock) { pending = null }
+    /** A [certain] nyugta azt is igazolja, hogy a kamera érti a használt formát. */
+    private fun acknowledge(certain: Boolean) = synchronized(sendLock) {
+        if (certain && !confirmed && pending != null) {
+            confirmed = true
+            log.note("a kamera érti ezt a formát: $format")
+        }
+        if (confirmed) pending = null
     }
 
     private fun handle(packet: ByteArray): ControlMessage? {
         if (answerPing(packet)) return null
+        if (packet.isType(GOODBYE)) throw CameraException(Problem.CONNECTION_LOST)
         if (packet.size < 28 + 16 || packet[8].toInt() != 8) return null
         if (packet[14].toInt() == 5 && packet.size == 48) {
             packet.putBytes(8, 0x07)
@@ -184,7 +233,7 @@ class TutkControlLink(
         }
         val body = packet.copyOfRange(28, packet.size)
         return when (packet[14].toInt()) {
-            0 -> if (modern) handleModern(body) else handleClassic(body)
+            0 -> handleMain(body)
             1 -> {
                 handleSecond(body)
                 null
@@ -201,20 +250,31 @@ class TutkControlLink(
         return true
     }
 
-    private fun handleClassic(body: ByteArray): ControlMessage? {
-        if (body.size < 24) return null
+    private fun handleMain(body: ByteArray): ControlMessage? {
+        if (body.size < 24) {
+            if (body[0].toInt() == 0x0a) {
+                val ack = packet(20)
+                ack.putBytes(28, 0x0b, 0x00, 0x0b, 0x00)
+                body.copyInto(ack, 36, 8, 10)
+                writeOn(0, ack)
+            }
+            return null
+        }
         when (body.shortBe(0)) {
+            0x0103, 0x0104 -> media.classic(body)?.let(onFrame)
             0x0070 -> {
+                if (body.shortBe(8) == 0x0070) {
+                    writeOn(0, counters())
+                    return incoming(body, 28, body.shortLe(10))
+                }
                 val ack = packet(24)
                 ack.putBytes(28, 0x00, 0x71)
                 body.copyInto(ack, 30, 2, 6)
                 body.copyInto(ack, 48, 20, 24)
                 writeOn(0, ack)
-                if (body.size < 28 || !isNew(body.shortLe(4))) return null
-                return message(body, 24)
+                return incoming(body, 24, body.shortLe(4))
             }
-            0x0103, 0x0104 -> media.classic(body)?.let(onFrame)
-            0x0071 -> if (synchronized(sendLock) { pending?.number } == body.shortLe(4)) acknowledge()
+            0x0071 -> acknowledge(certain = true)
             0x0012 -> {
                 val ack = packet(24 + 20)
                 ack.putBytes(28, 0x00, 0x13, 0x0b, 0x00)
@@ -222,30 +282,21 @@ class TutkControlLink(
                 body.copyInto(ack, 28 + 24, 24, minOf(body.size, 24 + 20))
                 writeOn(0, ack)
             }
-        }
-        return null
-    }
-
-    private fun handleModern(body: ByteArray): ControlMessage? {
-        when (body[0].toInt()) {
-            0x00 -> {
+            0x0c00, 0x0b00 -> {
+                media.seen(body.shortLe(4))
                 writeOn(0, counters())
-                receivedCommand = body.shortLe(2)
-                when (body[1].toInt()) {
-                    0x70 -> if (body.size >= 32 && isNew(body.shortLe(10))) return message(body, 28)
-                    0x71 -> acknowledge()
+                when (body.shortBe(16)) {
+                    0x0070 -> return incoming(body, 36, body.shortLe(18))
+                    0x0071 -> acknowledge(certain = true)
                 }
             }
-            0x03, 0x05, 0x07 -> media.modern(body) { frame ->
-                writeOn(0, counters())
-                frame?.let(onFrame)
-            }
-            0x09 -> if (synchronized(sendLock) { sentCommands } > body.shortLe(12)) acknowledge()
-            0x0a -> {
-                val ack = packet(20)
-                ack.putBytes(28, 0x0b, 0x00, 0x0b, 0x00)
-                body.copyInto(ack, 36, 8, 10)
-                writeOn(0, ack)
+            0x0900 -> acknowledge(certain = false)
+            else -> when (body[0].toInt()) {
+                0x03, 0x05, 0x07 -> media.modern(body) { frame ->
+                    writeOn(0, counters())
+                    frame?.let(onFrame)
+                }
+                0x00 -> if (newLogin) writeOn(0, counters())
             }
         }
         return null
@@ -255,7 +306,7 @@ class TutkControlLink(
     private fun handleSecond(body: ByteArray) {
         if (body.size < 24) return
         when (body.shortBe(0)) {
-            0x0000 -> if (!modern && body.size >= 56) {
+            0x0000 -> if (!newLogin && body.size >= 56) {
                 val ack = packet(24 + 32)
                 ack.putBytes(28, 0x00, 0x14, 0x0b, 0x00)
                 ack.putBytes(28 + 16, 32)
@@ -268,7 +319,7 @@ class TutkControlLink(
                 start.putBytes(28 + 24, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1)
                 writeOn(1, start)
             }
-            0x0020 -> if (modern) {
+            0x0020 -> if (newLogin) {
                 val ack = packet(28 + 36)
                 ack.putBytes(28, 0x00, 0x21, 0x0b, 0x00)
                 ack.putBytes(28 + 16, 36)
@@ -285,7 +336,7 @@ class TutkControlLink(
                 ack.putBytes(28 + 20, 1)
                 writeOn(1, ack)
             }
-            0x0008 -> if (!modern) {
+            0x0008 -> if (!newLogin) {
                 val ack = packet(28)
                 ack.putBytes(28, 0x01, 0x09, 0x0b, 0x00)
                 body.copyInto(ack, 28 + 20, 20, minOf(body.size, 28))
@@ -294,8 +345,12 @@ class TutkControlLink(
         }
     }
 
-    private fun message(body: ByteArray, at: Int): ControlMessage {
+    /** Vezérlőüzenet a kamerától. A várt válasz egyben nyugta is, az ismétléseket eldobja. */
+    private fun incoming(body: ByteArray, at: Int, number: Int): ControlMessage? {
+        if (body.size < at + 4) return null
         val type = body.intLe(at)
+        if (synchronized(sendLock) { pending?.type } == type - 1) acknowledge(certain = true)
+        if (!isNew(number)) return null
         val payload = body.copyOfRange(at + 4, body.size)
         log.note("< $type [${payload.size}] ${payload.hex()}")
         return ControlMessage(type, payload)
@@ -359,22 +414,40 @@ class TutkControlLink(
         return packet
     }
 
-    private fun command(type: Int, payload: ByteArray, number: Int): ByteArray {
-        val header = if (modern) 28 else 24
+    /** Parancs a jelenlegi formában. A forma váltásakor újra össze kell rakni. */
+    private fun command(type: Int, payload: ByteArray): ByteArray {
+        val header = when (format) {
+            Format.CLASSIC -> 24
+            Format.MODERN -> 28
+            Format.EXTENDED -> 36
+        }
         val packet = packet(header + 4 + payload.size)
-        packet.putBytes(28, 0x00, 0x70, 0x0b, 0x00)
-        packet.putShortLe(28 + 4, number)
-        if (modern) {
-            sentCommands++
-            packet.putBytes(28 + 9, 0x70)
-            packet.putBytes(28 + 12, 1)
-            packet.putShortLe(28 + 16, packet.size - 52)
-            packet.putShortLe(28 + 10, sentCounted)
-            packet.putShortLe(28 + 20, sentCounted)
-            sentCounted++
-        } else {
-            packet.putShortLe(28 + 16, 4 + payload.size)
-            packet.putIntLe(28 + 20, clock())
+        when (format) {
+            Format.CLASSIC -> {
+                packet.putBytes(28, 0x00, 0x70, 0x0b, 0x00)
+                // Ebben a formában az első parancs sorszáma 1.
+                packet.putShortLe(28 + 4, ++sentCommands)
+                packet.putShortLe(28 + 16, 4 + payload.size)
+                packet.putIntLe(28 + 20, clock())
+            }
+            Format.MODERN -> {
+                packet.putBytes(28, 0x00, 0x70, 0x0b, 0x00)
+                packet.putShortLe(28 + 4, sentCommands++)
+                packet.putBytes(28 + 9, 0x70)
+                packet.putShortLe(28 + 10, sentCounted)
+                packet.putBytes(28 + 12, 1)
+                packet.putShortLe(28 + 16, packet.size - 52)
+                packet.putShortLe(28 + 20, sentCounted++)
+            }
+            Format.EXTENDED -> {
+                packet.putBytes(28, 0x0c, 0x00, 0x0c, 0x00)
+                packet.putIntLe(28 + 4, sentCommands++)
+                packet.putBytes(28 + 17, 0x70)
+                packet.putShortLe(28 + 18, sentCounted)
+                packet.putBytes(28 + 20, 1)
+                packet.putIntLe(28 + 24, 4 + payload.size)
+                packet.putIntLe(28 + 28, sentCounted++)
+            }
         }
         packet.putIntLe(28 + header, type)
         payload.copyInto(packet, 28 + header + 4)
@@ -390,7 +463,7 @@ class TutkControlLink(
         packet.putShortLe(28 + 8, media.previousChunk)
         packet.putShortLe(28 + 10, media.lastChunk)
         media.previousChunk = media.lastChunk
-        packet.putShortLe(28 + 12, receivedCommand)
+        packet.putShortLe(28 + 12, PROTOCOL)
         packet.putShortLe(28 + 18, counterNumber++)
         packet.putShortLe(28 + 20, clock())
         return packet
@@ -420,7 +493,11 @@ class TutkControlLink(
             return null
         }
         if (received.address != camera || received.length < 16) return null
-        val packet = TutkCodec.decode(received.data.copyOf(received.length))
+        val packet = received.data.copyOf(received.length)
+        TutkCodec.decode(packet.copyOf(16)).copyInto(packet)
+        // A fejléc jelzi, ha csak az első 64 bájt van megkeverve.
+        val scrambled = if (packet[3].toInt() and 1 != 0) minOf(packet.size, 64) else packet.size
+        TutkCodec.decode(packet.copyOfRange(16, scrambled)).copyInto(packet, 16)
         if (packet[0].toInt() != 4 || packet[1].toInt() != 2) return null
         cameraPort = received.port
         return packet
@@ -440,17 +517,21 @@ class TutkControlLink(
 
     private companion object {
         const val FOUND = 0x0602
-        val LOGIN_REPLIES = setOf(0x14, 0x21)
-        const val MODERN_VERSION = 25
+        val LOGIN_REPLIES = setOf(0x14, NEW_LOGIN)
+        const val NEW_LOGIN = 0x21
+        const val GOODBYE = 0x0418
+        const val PROTOCOL = 0x0b
 
         const val SEARCH = 0
         const val DIRECT_SEARCH = 1
         const val DIRECT_CONNECT = 2
 
         const val TICK_MS = 250
-        const val RETRY_MS = 500L
-        const val RESEND_MS = 1_000L
-        const val RESENDS = 5
+        const val RETRY_MS = 400L
+        const val LOGIN_MS = 3_000L
+        const val MIN_CONNECT_MS = 10_000L
+        const val RESEND_MS = 700L
+        const val RESENDS = 8
         const val SILENCE_MS = 30_000L
 
         fun millis() = System.nanoTime() / 1_000_000
