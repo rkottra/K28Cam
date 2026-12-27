@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.regex.Pattern
 import kotlin.math.abs
 
 /**
@@ -163,6 +164,30 @@ class AppTest {
         await(By.descStartsWith("VID_0008.mp4")).click()
         await(By.text(text(R.string.error_no_streaming)))
         await(By.text(text(R.string.download)))
+    }
+
+    @Test
+    fun controlsTheCamera() {
+        launch()
+        await(By.text(text(R.string.connect))).click()
+        await(By.text(text(R.string.remote))).click()
+        await(By.text(text(R.string.battery_percent, 76)))
+        await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
+        shot("12-tavkioldo")
+
+        await(By.desc(text(R.string.start_recording))).click()
+        await(By.text(Pattern.compile("00:0[2-9]")))
+        shot("13-felvetel")
+        await(By.desc(text(R.string.stop))).click()
+        await(By.text(text(R.string.finished_count, 1)))
+
+        await(By.text(text(R.string.mode_photo))).click()
+        await(By.desc(text(R.string.take_photo))).click()
+        await(By.text(text(R.string.finished_count, 2)))
+        shot("14-foto-mod")
+
+        await(By.desc(text(R.string.back))).click()
+        await(By.text(text(R.string.gallery_help)))
     }
 
     private fun saved(pattern: String): Int = app.contentResolver.query(

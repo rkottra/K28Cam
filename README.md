@@ -2,13 +2,13 @@
 
 Eszközprofilokra épülő kliens wifis kamerákhoz. Az első támogatott eszköz az 5K Pocket Cam (K28), de az eszközfüggő adatok profilban vannak, nem a kódban.
 
-**Állapot:** 0.1.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. Mindkettő **csak olvas**: listáz és letölt, a kamera beállításait és a kártyát nem módosítja. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet.
+**Állapot:** 0.3.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. A parancssoros **csak olvas**. Az app ezen felül módot vált, fotóz és felvételt indít. Formázni, törölni, gyári állapotot visszaállítani vagy wifit átnevezni egyik sem tud. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet. A videólejátszást és a távkioldót eddig csak utánzott kamerával próbáltuk.
 
 iPhone-változat nem készül.
 
 ## Android-app
 
-Android 10 vagy újabb kell hozzá. Csatlakozik a kamerához, megmutatja a felvételeket, letöltés nélkül lejátssza a videókat, és letölti a fájlokat a telefon `DCIM/K28Cam` mappájába. Közben a mobilnet és a többi kapcsolat bekapcsolva maradhat. Magyarul és angolul tud.
+Android 10 vagy újabb kell hozzá. Csatlakozik a kamerához, megmutatja a felvételeket, letöltés nélkül lejátssza a videókat, letölti a fájlokat a telefon `DCIM/K28Cam` mappájába, és távkioldóként is használható. Közben a mobilnet és a többi kapcsolat bekapcsolva maradhat. Magyarul és angolul tud.
 
 A telepíthető APK minden módosításnál elkészül:
 
@@ -68,4 +68,4 @@ python -m unittest
 - [Felépítés](docs/felepites.md)
 - [Változások](CHANGELOG.md)
 
-A repóba nem kerülhet gyári app, visszafejtett kód, gyártói könyvtár, jelszó vagy aláírókulcs. A projekt független, nem áll kapcsolatban a kamera vagy a gyári appok készítőivel.
+A repóba nem kerülhet gyári app, visszafejtett kód, gyártói könyvtár, wifijelszó vagy más egyéni jelszó, és aláírókulcs sem. A K28-profilban lévő vezérlési bejelentkezés minden ilyen kamerán azonos gyári érték. A projekt független, nem áll kapcsolatban a kamera vagy a gyári appok készítőivel.

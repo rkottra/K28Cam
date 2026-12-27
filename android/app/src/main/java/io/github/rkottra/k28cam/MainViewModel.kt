@@ -13,8 +13,11 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rkottra.k28cam.core.CameraClient
+import io.github.rkottra.k28cam.core.CameraControl
 import io.github.rkottra.k28cam.core.CameraException
 import io.github.rkottra.k28cam.core.CameraHttp
+import io.github.rkottra.k28cam.core.CameraMode
+import io.github.rkottra.k28cam.core.ControlState
 import io.github.rkottra.k28cam.core.MediaItem
 import io.github.rkottra.k28cam.core.Problem
 import io.github.rkottra.k28cam.core.Profile
@@ -33,13 +36,17 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import kotlin.concurrent.thread
 
 enum class Step { NETWORK, CAMERA, MEDIA }
 enum class StepState { WAITING, RUNNING, DONE, FAILED }
-enum class Screen { CONNECT, GALLERY, VIEWER, SETTINGS }
+enum class Screen { CONNECT, GALLERY, VIEWER, REMOTE, SETTINGS }
 
 data class DownloadState(
     val current: MediaItem? = null,
@@ -68,6 +75,8 @@ data class UiState(
     val saved: Map<MediaItem, Uri> = emptyMap(),
     val viewed: MediaItem? = null,
     val download: DownloadState = DownloadState(),
+    val hasRemote: Boolean = false,
+    val control: ControlState = ControlState(),
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,6 +94,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var client: CameraClient? = null
     private var network: Network? = null
+    private var host: String = ""
+    private var control: CameraControl? = null
+    private var controlJob: Job? = null
+    private var controlLog: List<String> = emptyList()
     private var logs: List<CameraHttp> = emptyList()
     private var connectJob: Job? = null
     private var downloadJob: Job? = null
@@ -125,10 +138,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 clearImages()
                 client = found.client
                 network = found.network
+                host = found.host
+                controlLog = emptyList()
                 mutableState.update {
                     it.copy(
                         connecting = false, screen = Screen.GALLERY, media = media, selected = emptySet(), saved = emptyMap(),
                         steps = Step.entries.associateWith { StepState.DONE }, cameraVersion = found.version,
+                        hasRemote = profile.parsedOptions().controlPort != null,
                         otherHost = found.host.takeIf { host -> host != profile.host },
                     )
                 }
@@ -197,6 +213,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         network = null
         client = null
         downloadJob?.cancel()
+        stopControl()
         mutableState.update {
             if (it.screen == Screen.SETTINGS) it else it.copy(
                 screen = Screen.CONNECT, viewed = null, connecting = false,
@@ -209,6 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun disconnect() {
         connectJob?.cancel()
         downloadJob?.cancel()
+        stopControl()
         client = null
         network = null
         networks.leave()
@@ -330,6 +348,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         previews.deleteRecursively()
     }
 
+    // --- Távkioldó ---
+
+    fun openRemote() {
+        val target = network ?: return
+        val options = state.value.profile.parsedOptions()
+        val port = options.controlPort ?: return
+        stopControl()
+        mutableState.update { it.copy(screen = Screen.REMOTE, problem = null, control = ControlState()) }
+        val address = host
+        val camera = CameraControl(
+            host = address,
+            port = port,
+            timeoutSeconds = state.value.profile.timeoutSeconds,
+            user = options.controlUser,
+            password = options.controlPassword,
+            newSocket = { target.socketFactory.createSocket() },
+            announce = { message -> options.controlSearchPort?.let { announce(target, address, it, message) } },
+            onState = { next -> mutableState.update { it.copy(control = next) } },
+            onRefused = { mutableState.update { it.copy(problem = CameraException(Problem.CONTROL_REFUSED)) } },
+        )
+        control = camera
+        controlJob = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { camera.run() }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // Egy már lecserélt kapcsolat hibája nem érdekes.
+                if (control === camera) mutableState.update { it.copy(problem = e.asCameraException(), control = ControlState()) }
+            } finally {
+                if (control === camera) controlLog = camera.log
+            }
+        }
+    }
+
+    /** A gyári app is így keresi a kamerát. Nem minden hálózat enged körüzenetet, ezért közvetlenül is elküldjük. */
+    private fun announce(network: Network, host: String, port: Int, message: ByteArray) {
+        DatagramSocket().use { socket ->
+            network.bindSocket(socket)
+            socket.broadcast = true
+            for (target in listOf(host, "255.255.255.255")) {
+                runCatching { socket.send(DatagramPacket(message, message.size, InetAddress.getByName(target), port)) }
+            }
+        }
+    }
+
+    fun pressShutter() = command { it.press() }
+
+    fun changeMode(mode: CameraMode) = command { it.changeMode(mode) }
+
+    private fun command(action: (CameraControl) -> Unit) {
+        val camera = control ?: return
+        mutableState.update { it.copy(problem = null) }
+        // Ha a kapcsolat megszakadt, a figyelő szál jelzi a hibát.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { action(camera) } }
+    }
+
+    fun closeRemote() {
+        val changed = state.value.control.finished > 0
+        stopControl()
+        mutableState.update { it.copy(screen = Screen.GALLERY, problem = null) }
+        if (changed) refresh()
+    }
+
+    private fun stopControl() {
+        val camera = control ?: return
+        controlLog = camera.log
+        control = null
+        controlJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) { camera.close() }
+    }
+
     // --- Letöltés ---
 
     fun download(items: Collection<MediaItem>) {
@@ -429,10 +518,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("Steps: " + s.steps.entries.joinToString { "${it.key}=${it.value}" })
             s.problem?.let { appendLine("Problem: ${it.message}") }
             logs.flatMap { it.log }.takeLast(40).forEach { appendLine(it) }
+            val remote = control?.log ?: controlLog
+            if (remote.isNotEmpty()) appendLine("Control:")
+            remote.forEach { appendLine(it) }
         }
     }
 
     override fun onCleared() {
+        control?.let { camera -> thread { camera.close() } }
         networks.close()
     }
 

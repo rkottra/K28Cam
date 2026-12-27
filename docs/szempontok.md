@@ -18,5 +18,7 @@
 - [ ] Videó lejátszásának kipróbálása valódi K28-cal
 - [x] Állandó aláírókulcs, hogy az új változat a régire telepíthető legyen
 - [x] Android, első változat: csatlakozás, galéria, letöltés
-- [ ] Android, második változat: távkioldó, módváltás, beállítások
+- [x] Android, második változat: távkioldó, módváltás
+- [ ] A távkioldó kipróbálása valódi K28-cal
+- [ ] A kamera beállításai az appból
 - [ ] Android, harmadik változat: élőkép

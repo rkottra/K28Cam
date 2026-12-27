@@ -17,6 +17,7 @@ Az `android` mappában van, Kotlin és Jetpack Compose. A profilokat a `k28cam/p
 | Rész | Feladata |
 | --- | --- |
 | `core/` | profil, HTTP, felismerés, letöltés; Android nélkül is tesztelhető |
+| `core/CameraControl.kt` | a kamera vezérlő kapcsolata; csak a benne felsorolt parancsokat ismeri |
 | `CameraNetworks.kt` | a kamera wifijének megtalálása és az app forgalmának odakötése |
 | `MediaDatabase.kt` | a fájllista beolvasása |
 | `CameraDataSource.kt` | a videó olvasása a kameráról a lejátszónak |

@@ -87,6 +87,19 @@ class Options(text: String) {
             map.keys().asSequence().associateWith { map.optString(it) }
         } ?: emptyMap()
 
+    /** A vezérlő kapcsolat portja, vagy null, ha a profil nem ad meg ilyet. Ekkor nincs távkioldó. */
+    val controlPort: Int? = port("control_port")
+    val controlSearchPort: Int? = port("control_search_port")
+    val controlUser: String = json.optString("control_user").take(63)
+    val controlPassword: String = json.optString("control_password").take(63)
+
+    private fun port(name: String): Int? {
+        if (!json.has(name)) return null
+        val value = json.optInt(name, -1)
+        if (value !in 1..65535) throw CameraException(Problem.PROFILE_INVALID, "options.$name", json.opt(name))
+        return value
+    }
+
     private val previewVideoPath: String = json.optString("preview_video_path")
 
     fun columnIndex(columns: List<String>): Int = when (pathColumn) {

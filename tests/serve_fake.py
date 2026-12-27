@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from .fake_camera import FakeCamera, default_files, media_database
+from .fake_control import start_control
 
 FOLDER = "/mnt/extsd/DCIM/100MEDIA/"
 DATA = Path(__file__).parent / "data"
@@ -78,6 +79,7 @@ def camera_files() -> dict[str, bytes]:
 
 if __name__ == "__main__":
     files = camera_files()
+    start_control()
     # A 8083-as kamera nem tud a fájl közepétől küldeni.
     with FakeCamera(files, port=8082, ranges=True) as camera, FakeCamera(files, port=8083) as simple:
         print(f"Utánzott kamerák: 127.0.0.1:{camera.port} és :{simple.port}", flush=True)
