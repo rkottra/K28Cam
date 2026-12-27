@@ -65,14 +65,15 @@ def camera_files() -> dict[str, bytes]:
             files["/file/media/" + THUMBS + name + "a.thm"] = small
         files["/file/media/" + FOLDER + name + ".jpg"] = jpeg(number, (3840, 2160), small)
         rows.append((number, 0, FOLDER + name + ".jpg", 5, 1, 0))
-    # Mindkét eredeti videó lila. Az elsőnek zöld előnézete is van.
+    # Az eredeti videók lilák, az előnézetek zöldek. A 8-as lassított felvétel, a 9-esnek nincs előnézete.
     video = with_gap((DATA / "video.mp4").read_bytes(), 3_000_000)
-    files["/file/media/" + THUMBS + "VID_0007.sec"] = (DATA / "elonezet.mp4").read_bytes()
-    for number in (7, 8):
+    for number, mode in ((7, 0), (8, 1), (9, 0)):
         name = f"VID_{number:04d}"
         files["/file/media/" + FOLDER + name + ".mp4"] = video
+        if number != 9:
+            files["/file/media/" + THUMBS + name + ".sec"] = (DATA / "elonezet.mp4").read_bytes()
         files["/file/media/" + THUMBS + name + ".thm"] = jpeg(3, (320, 180))
-        rows.append((number, 0, FOLDER + name + ".mp4", 0, 0, 20))
+        rows.append((number, 0, FOLDER + name + ".mp4", mode, 0, 20))
     files["/tmp/data/.data/sqlite/sunxi.db"] = media_database(rows)
     return files
 

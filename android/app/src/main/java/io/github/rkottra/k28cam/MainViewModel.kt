@@ -179,7 +179,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val http = http(profile, candidate.network, host, thorough = expected)
                     logs = logs + http
                     val camera = CameraClient(http, host, profile.parsedOptions()) { data, options ->
-                        readMediaPaths(getApplication<Application>().cacheDir, data, options)
+                        readMedia(getApplication<Application>().cacheDir, data, options)
                     }
                     try {
                         val version = camera.identify()["version"].orEmpty()
@@ -188,7 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val full = http(profile, candidate.network, host, thorough = true)
                             logs = logs + full
                             CameraClient(full, host, profile.parsedOptions()) { data, options ->
-                                readMediaPaths(getApplication<Application>().cacheDir, data, options)
+                                readMedia(getApplication<Application>().cacheDir, data, options)
                             }
                         }
                         return@withContext Found(usable, candidate.network, host, version)
@@ -311,10 +311,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** A videó lejátszható változatai, a legkisebbel kezdve. Üres, ha már nincs kapcsolat. */
-    fun videoSources(item: MediaItem): List<CameraDataSource.Factory> {
+    class VideoSource(val data: CameraDataSource.Factory, val isPreview: Boolean)
+
+    /** A videó lejátszható változatai, sorrendben. Üres, ha már nincs kapcsolat. */
+    fun videoSources(item: MediaItem): List<VideoSource> {
         val camera = client ?: return emptyList()
-        return camera.playableVersionsOf(item).map { CameraDataSource.Factory(camera, it) }
+        return camera.playableVersionsOf(item).map { VideoSource(CameraDataSource.Factory(camera, it.path), it.isPreview) }
     }
 
     private fun fileSink(file: File) = object : CameraHttp.Sink {
@@ -517,6 +519,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (s.cameraVersion.isNotEmpty()) appendLine("Camera: ${s.cameraVersion}")
             appendLine("Steps: " + s.steps.entries.joinToString { "${it.key}=${it.value}" })
             s.problem?.let { appendLine("Problem: ${it.message}") }
+            s.viewed?.let { appendLine("Viewed: ${it.name}, mode=${it.mode}") }
             logs.flatMap { it.log }.takeLast(40).forEach { appendLine(it) }
             val remote = control?.log ?: controlLog
             if (remote.isNotEmpty()) appendLine("Control:")

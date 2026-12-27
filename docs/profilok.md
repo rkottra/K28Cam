@@ -27,6 +27,8 @@ Egy profil egy JSON-fájl. A beépítettek a `k28cam/profiles` mappában vannak.
 | `media_prefixes` | a letöltési utak lehetséges eleje, sorrendben |
 | `thumbnail_path` | a bélyegképek helye; `{name}` a fájl neve kiterjesztés nélkül, `{suffix}` a mappához tartozó jel; elhagyható |
 | `preview_video_path` | a videók kis felbontású előnézetének helye; elhagyható, hiányában az eredeti videót játssza le |
+| `mode_column` | a felvételi mód oszlopa a fájllistában; elhagyható |
+| `original_first_modes` | azok a módok, amelyeknél az eredeti videó indul az előnézet helyett; a K28-nál a lassított és a gyorsított |
 | `control_port`, `control_search_port` | a vezérlő kapcsolat TCP- és keresőportja; `control_port` nélkül nincs távkioldó |
 | `control_user`, `control_password` | a vezérlés gyári bejelentkezése; nem a wifi jelszava |
 | `thumbnail_suffixes` | mappánként a fotók bélyegképének jele; videónál üres |

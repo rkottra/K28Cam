@@ -79,7 +79,7 @@ class CoreTest {
         CameraHttp("127.0.0.1", port, timeout, retries) { it.openConnection() as HttpURLConnection }
 
     private fun client(server: Server, retries: Int = 0) =
-        CameraClient(http(server.port, retries), "127.0.0.1", k28.parsedOptions()) { _, _ -> listOf(photo.path, video.path) }
+        CameraClient(http(server.port, retries), "127.0.0.1", k28.parsedOptions()) { _, _ -> listOf(photo, video) }
 
     private class MemorySink : CameraHttp.Sink {
         val out = ByteArrayOutputStream()
@@ -209,7 +209,11 @@ class CoreTest {
 
     @Test
     fun previewIsPlayedBeforeTheOriginal() {
-        assertEquals(listOf("/mnt/extsd/DCIM/.thumb/VID_0001.sec", video.path), k28.parsedOptions().playableVersionsOf(video))
+        fun paths(mode: Int?) = k28.parsedOptions().playableVersionsOf(video.copy(mode = mode)).map { it.path }
+        val preview = "/mnt/extsd/DCIM/.thumb/VID_0001.sec"
+        for (mode in listOf(null, 0, 2)) assertEquals(listOf(preview, video.path), paths(mode))
+        // Lassított és gyorsított felvételnél az előnézet más sebességű.
+        for (mode in listOf(1, 3)) assertEquals(listOf(video.path, preview), paths(mode))
     }
 
     @Test

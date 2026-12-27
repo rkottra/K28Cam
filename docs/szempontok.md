@@ -15,7 +15,7 @@
 - [x] A fájllista beolvasása valódi K28-ról
 - [x] A letöltési út ellenőrzése valódi K28-on
 - [x] Az Android-app kipróbálása valódi K28-cal: wifi megkeresése, csatlakozás, bélyegképek, nagy kép
-- [ ] Videó lejátszásának kipróbálása valódi K28-cal
+- [x] Videó lejátszásának kipróbálása valódi K28-cal
 - [x] Állandó aláírókulcs, hogy az új változat a régire telepíthető legyen
 - [x] Android, első változat: csatlakozás, galéria, letöltés
 - [x] Android, második változat: távkioldó, módváltás

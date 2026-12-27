@@ -102,6 +102,13 @@ class Options(text: String) {
 
     private val previewVideoPath: String = json.optString("preview_video_path")
 
+    /** A felvételi mód oszlopa a fájllistában, vagy üres. */
+    val modeColumn: String = json.optString("mode_column")
+
+    // Ezeknél a módoknál az előnézet sebessége eltér a felvételétől.
+    private val originalFirstModes: Set<Int> = json.optJSONArray("original_first_modes")
+        ?.let { array -> (0 until array.length()).map { array.optInt(it, -1) }.toSet() } ?: emptySet()
+
     fun columnIndex(columns: List<String>): Int = when (pathColumn) {
         is String -> columns.indexOf(pathColumn)
         is Int -> if (pathColumn in columns.indices) pathColumn else -1
@@ -118,10 +125,15 @@ class Options(text: String) {
             .replace("{suffix}", suffix)
     }
 
-    /** A videó lejátszható változatai: előbb a kis felbontású előnézet, ha a profil megad ilyet, utána az eredeti. */
-    fun playableVersionsOf(item: MediaItem): List<String> = buildList {
-        if (previewVideoPath.isNotEmpty()) add(previewVideoPath.replace("{name}", item.name.substringBeforeLast('.')))
-        add(item.path)
+    /**
+     * A videó lejátszható változatai, sorrendben. Általában a kis felbontású előnézet az első,
+     * lassított és gyorsított felvételnél viszont az eredeti, mert az előnézet más sebességű.
+     */
+    fun playableVersionsOf(item: MediaItem): List<PlayableVersion> {
+        val original = PlayableVersion(item.path, isPreview = false)
+        if (previewVideoPath.isEmpty()) return listOf(original)
+        val preview = PlayableVersion(previewVideoPath.replace("{name}", item.name.substringBeforeLast('.')), isPreview = true)
+        return if (item.mode in originalFirstModes) listOf(original, preview) else listOf(preview, original)
     }
 
     /** A letöltés lehetséges útjai, sorrendben. */
@@ -137,7 +149,10 @@ class Options(text: String) {
         throw CameraException(Problem.PROFILE_INVALID, "options.$name", "-")
 }
 
-data class MediaItem(val path: String) {
+data class PlayableVersion(val path: String, val isPreview: Boolean)
+
+/** A [mode] a felvételi mód száma, ha a fájllista tartalmazza. */
+data class MediaItem(val path: String, val mode: Int? = null) {
     val name: String get() = path.substringAfterLast('/')
     val extension: String get() = name.substringAfterLast('.', "").lowercase()
     val isPhoto: Boolean get() = extension in PHOTO_EXTENSIONS

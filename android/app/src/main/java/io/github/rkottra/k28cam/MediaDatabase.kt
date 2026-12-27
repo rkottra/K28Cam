@@ -3,12 +3,13 @@ package io.github.rkottra.k28cam
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import io.github.rkottra.k28cam.core.CameraException
+import io.github.rkottra.k28cam.core.MediaItem
 import io.github.rkottra.k28cam.core.Options
 import io.github.rkottra.k28cam.core.Problem
 import java.io.File
 
-/** Kiolvassa a kamera letöltött fájllistájából a felvételek útvonalát, a legújabbal kezdve. */
-fun readMediaPaths(cacheDir: File, data: ByteArray, options: Options): List<String> {
+/** Kiolvassa a kamera letöltött fájllistájából a felvételeket, a legújabbal kezdve. */
+fun readMedia(cacheDir: File, data: ByteArray, options: Options): List<MediaItem> {
     val file = File.createTempFile("media", ".db", cacheDir)
     try {
         file.writeBytes(data)
@@ -19,7 +20,7 @@ fun readMediaPaths(cacheDir: File, data: ByteArray, options: Options): List<Stri
             if (present.isEmpty()) {
                 throw CameraException(Problem.NO_MEDIA_TABLE, tables.joinToString(", ").ifEmpty { "-" })
             }
-            present.flatMap { db.paths(it, options) }
+            present.flatMap { db.media(it, options) }
         }
     } catch (e: SQLiteException) {
         throw CameraException(Problem.BAD_DATABASE, e.message, cause = e)
@@ -28,7 +29,7 @@ fun readMediaPaths(cacheDir: File, data: ByteArray, options: Options): List<Stri
     }
 }
 
-private fun SQLiteDatabase.paths(table: String, options: Options): List<String> {
+private fun SQLiteDatabase.media(table: String, options: Options): List<MediaItem> {
     val quoted = "\"" + table.replace("\"", "\"\"") + "\""
     val columns = rawQuery("SELECT * FROM $quoted LIMIT 0", null).use { it.columnNames.toList() }
     val index = options.columnIndex(columns)
@@ -36,10 +37,19 @@ private fun SQLiteDatabase.paths(table: String, options: Options): List<String> 
         throw CameraException(Problem.BAD_COLUMN, table, options.pathColumn, columns.joinToString(", "))
     }
     val order = if ("id" in columns) " ORDER BY \"id\" DESC" else ""
-    return strings("SELECT * FROM $quoted$order", index)
+    // A mód csak segítség: ha az oszlop hiányzik, a felvétel attól még használható.
+    val modeIndex = columns.indexOf(options.modeColumn)
+    return rawQuery("SELECT * FROM $quoted$order", null).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(index) ?: continue
+                add(MediaItem(path, if (modeIndex < 0 || cursor.isNull(modeIndex)) null else cursor.getInt(modeIndex)))
+            }
+        }
+    }
 }
 
-private fun SQLiteDatabase.strings(sql: String, column: Int = 0): List<String> =
+private fun SQLiteDatabase.strings(sql: String): List<String> =
     rawQuery(sql, null).use { cursor ->
-        buildList { while (cursor.moveToNext()) cursor.getString(column)?.let(::add) }
+        buildList { while (cursor.moveToNext()) cursor.getString(0)?.let(::add) }
     }

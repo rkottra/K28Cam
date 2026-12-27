@@ -1,11 +1,11 @@
 package io.github.rkottra.k28cam.core
 
-/** Egy felismert kamera. A [readPaths] a letöltött adatbázisból adja vissza az eszközön lévő utakat. */
+/** Egy felismert kamera. A [readMedia] a letöltött adatbázisból olvassa ki a felvételeket. */
 class CameraClient(
     val http: CameraHttp,
     private val host: String,
     private val options: Options,
-    private val readPaths: (ByteArray, Options) -> List<String>,
+    private val readMedia: (ByteArray, Options) -> List<MediaItem>,
 ) {
     /** A kamera belső programjának adatai. Hibát jelez, ha a címen nem ilyen eszköz válaszol. */
     fun identify(): Map<String, String> {
@@ -29,7 +29,7 @@ class CameraClient(
                 throw e
             }
             if (String(data.copyOf(minOf(data.size, 15)), Charsets.ISO_8859_1) != "SQLite format 3") continue
-            return readPaths(data, options).filter { it.isNotBlank() }.distinct().map(::MediaItem)
+            return readMedia(data, options).filter { it.path.isNotBlank() }.distinctBy { it.path }
         }
         throw CameraException(Problem.NO_DATABASE, options.databasePaths.joinToString(", "))
     }
@@ -46,7 +46,7 @@ class CameraClient(
             ?: throw CameraException(Problem.MEDIA_NOT_FOUND, item.name)
     }
 
-    fun playableVersionsOf(item: MediaItem): List<String> = options.playableVersionsOf(item)
+    fun playableVersionsOf(item: MediaItem): List<PlayableVersion> = options.playableVersionsOf(item)
 
     fun openAt(devicePath: String, position: Long): CameraHttp.RemoteFile =
         firstFound(devicePath) { http.openAt(it, position) }

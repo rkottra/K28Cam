@@ -149,10 +149,19 @@ class AppTest {
         await(By.text(text(R.string.video_preview_note)))
         awaitVideo(PREVIEW_COLOR)
         shot("10-elonezet")
+        await(By.text(text(R.string.video_original))).click()
+        awaitVideo(VIDEO_COLOR)
+        await(By.desc(text(R.string.back))).click()
+
+        // Lassított felvétel: az eredetivel indul, de az előnézet is választható.
+        await(By.descStartsWith("VID_0008.mp4")).click()
+        awaitVideo(VIDEO_COLOR)
+        await(By.text(text(R.string.video_preview))).click()
+        awaitVideo(PREVIEW_COLOR)
         await(By.desc(text(R.string.back))).click()
 
         // Ennek nincs előnézete, ezért az eredetit játssza.
-        await(By.descStartsWith("VID_0008.mp4")).click()
+        await(By.descStartsWith("VID_0009.mp4")).click()
         awaitVideo(VIDEO_COLOR)
         shot("11-video")
     }
@@ -161,7 +170,7 @@ class AppTest {
     fun explainsWhenTheCameraCannotStream() {
         launch(port = 8083)
         await(By.text(text(R.string.connect))).click()
-        await(By.descStartsWith("VID_0008.mp4")).click()
+        await(By.descStartsWith("VID_0009.mp4")).click()
         await(By.text(text(R.string.error_no_streaming)))
         await(By.text(text(R.string.download)))
     }
@@ -229,6 +238,6 @@ class AppTest {
         const val LOG = "K28proba"
         const val PREVIEW_COLOR = 0x1F9E5A
         const val VIDEO_COLOR = 0xB0209C
-        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4"
+        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4" + "VID_0009.mp4"
     }
 }

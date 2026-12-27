@@ -30,7 +30,9 @@
     <string name="saved_to">Mentve a(z) %1$s mappába.</string>
     <string name="open">Megnyitás</string>
     <string name="no_viewer">Nincs a telefonon olyan app, amely megnyitja. A fájl a(z) %1$s mappában van.</string>
-    <string name="video_preview_note">Ez kisebb felbontású előnézet. A letöltött videó teljes minőségű.</string>
+    <string name="video_preview_note">Az előnézet kisebb felbontású, és a sebessége is eltérhet a felvételtől.</string>
+    <string name="video_preview">Előnézet</string>
+    <string name="video_original">Eredeti</string>
     <string name="details_show">Részletek</string>
     <string name="details_hide">Részletek elrejtése</string>
     <string name="details_copy">Jelentés másolása</string>
