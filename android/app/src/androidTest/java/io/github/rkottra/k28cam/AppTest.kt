@@ -1,97 +1,133 @@
 package io.github.rkottra.k28cam
 
-import android.graphics.Bitmap
+import android.content.Context
+import android.graphics.Color
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.printToLog
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
  * A teljes út egy utánzott kamerával: csatlakozás, galéria, megnézés, letöltés.
+ * Kívülről kezeli az appot, mint egy felhasználó, ezért az app a saját időzítésével fut.
  * A kamerát a gazdagépen a `python -m tests.serve_fake` indítja.
  */
-@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class AppTest {
-    @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private val app = ApplicationProvider.getApplicationContext<K28CamApp>()
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private lateinit var localized: Context
 
-    private val app get() = rule.activity.application as K28CamApp
-    private fun text(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
-
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        Thread.sleep(700)
-        rule.onAllNodes(isRoot()).printToLog("K28kep-$name", maxDepth = 40)
-        val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        File(rule.activity.getExternalFilesDir(null), "$name.png").outputStream().use {
-            image.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
-
-    private fun useHost(host: String, port: Int = 8082) = rule.runOnUiThread {
-        val model = androidx.lifecycle.ViewModelProvider(rule.activity)[MainViewModel::class.java]
-        model.saveProfile(app.profiles.all().first().copy(host = host, port = port, retries = 0), "")
-    }
+    private fun text(@StringRes id: Int, vararg args: Any) = localized.getString(id, *args)
 
     @Before
-    fun hungarian() {
+    fun start() {
+        // A forgó töltésjelző miatt a képernyő sosem lenne nyugalomban.
+        Configurator.getInstance().waitForIdleTimeout = 300
         app.profiles.all().forEach { app.profiles.remove(it.id) }
-        rule.runOnUiThread { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("hu")) }
-        rule.waitUntilAtLeastOneExists(hasText("Csatlakozás"), 10_000)
+    }
+
+    @After
+    fun stop() = scenario.close()
+
+    private fun launch(host: String = "10.0.2.2", port: Int = 8082) {
+        app.profiles.save(app.profiles.all().first().copy(host = host, port = port, retries = 0))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("hu")) }
+        await(By.text("Csatlakozás"))
+        scenario.onActivity { localized = it }
+    }
+
+    private fun await(selector: BySelector, seconds: Int = 20): UiObject2 =
+        device.wait(Until.findObject(selector), seconds * 1000L) ?: fail("Nem jelent meg: $selector")
+
+    private fun fail(message: String): Nothing {
+        shot("hiba")
+        val screen = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toString()
+        Regex("""(text|content-desc|resource-id)="([^"]+)"""").findAll(screen).forEach { Log.d(LOG, "${it.groupValues[1]}: ${it.groupValues[2]}") }
+        scenario.onActivity { activity ->
+            ViewModelProvider(activity)[MainViewModel::class.java].report().lines().forEach { Log.d(LOG, it) }
+        }
+        throw AssertionError(message)
+    }
+
+    private fun shot(name: String) {
+        Thread.sleep(500)
+        device.takeScreenshot(File(app.getExternalFilesDir(null), "$name.png"))
+    }
+
+    /**
+     * A képernyőképet nézi, mert az akadálymentes felület néha elavult állapotot ad vissza.
+     * Az utánzott képek közepe alul sötét, az üres csempéé világos vagy szürke.
+     */
+    private fun awaitThumbnails() {
+        val tiles = CAMERA_FILES.map { await(By.descStartsWith(it)).visibleBounds }
+        var missing = tiles.size
+        repeat(40) {
+            val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            missing = tiles.count { box ->
+                val color = image.getPixel(box.centerX(), box.top + box.height() * 4 / 5)
+                maxOf(Color.red(color), Color.green(color), Color.blue(color)) > 0x40
+            }
+            if (missing == 0) return
+            Thread.sleep(500)
+        }
+        fail("$missing bélyegkép nem jött meg")
     }
 
     @Test
     fun connectBrowseAndDownload() {
-        useHost("10.0.2.2")
+        launch()
         shot("1-kezdo")
-        rule.onNodeWithText(text(R.string.connect)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText(text(R.string.gallery_help)), 20_000)
+        await(By.text(text(R.string.connect))).click()
+        await(By.text(text(R.string.gallery_help)))
         // Minden bélyegkép megjön, az utolsó kettő a fotóba ágyazottból.
-        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 8 }
+        awaitThumbnails()
         shot("2-galeria")
 
-        rule.onNodeWithContentDescription("ANMP0006.jpg").performClick()
-        rule.waitUntilAtLeastOneExists(hasText(text(R.string.download)), 5_000)
-        rule.waitUntilAtLeastOneExists(hasContentDescription("ANMP0006.jpg"), 15_000)
+        await(By.desc("ANMP0006.jpg")).click()
+        await(By.text(text(R.string.download)))
+        await(By.desc("ANMP0006.jpg"))
         shot("3-foto")
-        rule.onNodeWithText(text(R.string.download)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText(text(R.string.open)), 20_000)
+        await(By.text(text(R.string.download))).click()
+        await(By.text(text(R.string.open)))
         shot("4-letoltve")
-        rule.onNodeWithContentDescription(text(R.string.back)).performClick()
+        await(By.desc(text(R.string.back))).click()
 
-        rule.onNodeWithContentDescription("ANMP0006.jpg").performTouchInput { longClick() }
-        rule.onNodeWithContentDescription("VID_0007.mp4").performClick()
+        await(By.text(text(R.string.gallery_help)))
+        await(By.descStartsWith("ANMP0006.jpg")).longClick()
+        await(By.text(text(R.string.selected_count, 1)))
+        await(By.descStartsWith("VID_0007.mp4")).click()
         shot("5-kijeloles")
-        rule.onNodeWithText(text(R.string.download_count, 2)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText(text(R.string.gallery_help)), 30_000)
+        await(By.text(text(R.string.download_count, 2))).click()
+        await(By.text(text(R.string.gallery_help)), 40)
 
         // A már meglévő fotóból nem lesz második példány.
         assertEquals(1, saved("ANMP0006%"))
         assertEquals(1, saved("VID_0007%"))
     }
 
-    private fun saved(pattern: String): Int = rule.activity.contentResolver.query(
+    private fun saved(pattern: String): Int = app.contentResolver.query(
         MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), null,
         "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.SIZE} > 0",
         arrayOf(pattern, Gallery.MEDIA_FOLDER), null,
@@ -100,29 +136,34 @@ class AppTest {
     /** A beállított cím nem él, de az app megtalálja a kamerát a wifi útválasztójának címén. */
     @Test
     fun findsTheCameraAtAnotherAddress() {
-        useHost("192.168.77.1")
-        rule.onNodeWithText(text(R.string.connect)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText("192.168.77.1", substring = true) and hasText("10.0.2.2", substring = true), 30_000)
+        launch(host = "192.168.77.1")
+        await(By.text(text(R.string.connect))).click()
+        await(By.text(text(R.string.found_elsewhere, "10.0.2.2", "192.168.77.1")), 30)
         shot("6-masik-cim")
     }
 
     @Test
     fun explainsARefusedConnection() {
-        useHost("10.0.2.2", port = 8099)
-        rule.onNodeWithText(text(R.string.connect)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText(text(R.string.details_show)), 30_000)
-        rule.onNodeWithText(text(R.string.details_show)).performClick()
+        launch(port = 8099)
+        await(By.text(text(R.string.connect))).click()
+        await(By.text(text(R.string.error_refused, "10.0.2.2", "8099")), 30)
+        await(By.text(text(R.string.details_show))).click()
         shot("7-hiba")
-        rule.onNodeWithText(text(R.string.error_refused, "10.0.2.2", "8099")).assertExists()
     }
 
     @Test
     fun settingsInHungarianAndEnglish() {
-        rule.onNodeWithContentDescription(text(R.string.settings)).performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Nyelv"), 5_000)
+        launch()
+        await(By.desc(text(R.string.settings))).click()
+        await(By.text("Nyelv"))
         shot("8-beallitasok")
-        rule.onNodeWithText("English").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Language"), 10_000)
+        await(By.text("English")).click()
+        await(By.text("Language"))
         shot("9-settings")
+    }
+
+    private companion object {
+        const val LOG = "K28proba"
+        val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4"
     }
 }
