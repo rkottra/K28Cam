@@ -23,6 +23,8 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/) ajánlását, a ve
 
 ### Javítva
 
+- Élőkép: az app újra elkéri a wifin elveszett képcsomagokat. Eddig egy elveszett csomag akár egy másodpercre elrontotta a képet.
+- Élőkép: a kamera órájának egységét felismeri, így a képek tényleg egyenletesen jelennek meg.
 - Kamera beállításai: az értékek felirata eggyel el volt csúszva, például 0 helyett 1-es expozíció látszott.
 - Élőkép: egyenletesebb mozgás kis, tizedmásodperces késleltetéssel.
 - TUTK: az app a kamera üzeneteinek valódi sorszámát igazolja vissza. Eddig a 13. üzenet után a kamera elhallgatott, ezért a felvétel leállítása hibával ért véget.

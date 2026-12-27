@@ -76,6 +76,7 @@ class FakeTutk:
         self.sid = bytes(16)
         self.number, self.packets = -1, [0, 0]
         self.outbox: list[tuple[int, bytes]] = []
+        self.chunks: dict[int, bytes] = {}
         self.sent_at = 0.0
         self.unanswered: dict[int, bytes] = {}
         self.seen: set[int] = set()
@@ -186,6 +187,12 @@ class FakeTutk:
             for number in [n for n in self.unanswered if seen != 0xFFFF and n <= seen]:
                 del self.unanswered[number]
             self.next()
+            # A hiányzó képcsomagok sorszáma az utolsó hiánytalanhoz képest.
+            complete, missing = struct.unpack_from("<H", body, 8)[0], struct.unpack_from("<H", body, 14)[0]
+            for offset in struct.unpack_from(f"<{missing}H", body, 22):
+                packet = self.chunks.get(complete + offset & 0xFFFF)
+                if packet:
+                    self.transmit(packet)
 
     # --- Vezérlés ---
 
@@ -256,7 +263,7 @@ class FakeTutk:
         number, chunk_number = 0, 0
         while self.live_view and self.client == client:
             image = pictures[number % len(pictures)]
-            info = struct.pack("<HBBBBHII", 78, int(b"\0\0\1\x67" in image[:64]), 0, 1, 0, 0, 0, number * 66)
+            info = struct.pack("<HBBBBHII", 78, int(b"\0\0\1\x67" in image[:64]), 0, 1, 0, 0, 0, number * 66_667 & 0xFFFFFFFF)
             info += bytes(16) if self.style == "extended" else b""  # a K28 leírója 16 bájtos
             data = image + info
             parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
@@ -265,7 +272,13 @@ class FakeTutk:
                     if self.modern:
                         last = i == len(parts) - 1
                         body = struct.pack("<BBHHHHHHHHHII", 7, int(last), 11, chunk_number & 0xFFFF, 0, 7, chunk_number & 0xFFFF, len(parts), i, len(part), 0, number, number + 1) + part
+                        packet = self.packet(0, body)
+                        self.chunks[chunk_number & 0xFFFF] = packet
                         chunk_number += 1
+                        if chunk_number % 23 == 1:
+                            continue  # ez „elvész”, csak kérésre megy ki újra
+                        self.transmit(packet)
+                        continue
                     else:
                         body = struct.pack("<BBHHHIHHHHI", 1, 3, 8, number & 0xFFFF, 0, len(image), i, len(info), len(part), 0, 1) + part
                     self.transmit(self.packet(0, body))

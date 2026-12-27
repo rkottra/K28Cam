@@ -283,6 +283,10 @@ class CoreTest {
         val due = late.mapIndexed { i, extra -> pace.dueAt(5_000_000L + i * 48_000, 90_000_000L + i * 48_000 + extra) }
         due.zipWithNext { a, b -> assertEquals(48_000.0, (b - a).toDouble(), 1_500.0) }
         late.forEachIndexed { i, extra -> assertTrue(due[i] >= 90_000_000L + i * 48_000 + extra) }
+        // Más kamera ezredmásodpercben számol, ez fél másodperc után derül ki.
+        val coarse = Pace(100_000)
+        val shown = List(60) { i -> coarse.dueAt(7_000L + i * 48, 90_000_000L + i * 48_000 + late[i % late.size]) }
+        shown.drop(20).zipWithNext { a, b -> assertEquals(48_000.0, (b - a).toDouble(), 1_500.0) }
         // Ha a kamera órája nem jár, a kép akkor sem várhat egy másodpercnél többet.
         val stuck = Pace(100_000)
         repeat(200) { i -> assertTrue(stuck.dueAt(0, i * 48_000L) - i * 48_000L <= 100_000) }

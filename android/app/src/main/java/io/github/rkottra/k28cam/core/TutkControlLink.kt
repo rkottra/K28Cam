@@ -170,6 +170,7 @@ class TutkControlLink(
     // --- Üzenetek ---
 
     override fun send(type: Int, payload: ByteArray) {
+        if (type == LIVE_STOP) log.note("élőkép: ${pictureSummary()}")
         log.note("> $type [${payload.size}] ${payload.hex()}")
         synchronized(sendLock) {
             waiting.addLast(type to payload)
@@ -297,9 +298,15 @@ class TutkControlLink(
             }
             0x0900 -> acknowledge(certain = false)
             else -> when (body[0].toInt()) {
-                0x03, 0x05, 0x07 -> media.modern(body) { frame ->
-                    writeOn(0, counters())
-                    frame?.let(onFrame)
+                0x03, 0x05, 0x07 -> {
+                    var due = false
+                    media.modern(body, millis()) { frame ->
+                        due = true
+                        frame?.let(onFrame)
+                    }
+                    // Hiánynál azonnal szólunk, de nem minden csomagnál, hogy a kamera ne küldje ugyanazt többször.
+                    val wait = if (media.missing().isEmpty()) ACK_MS else GAP_ACK_MS
+                    if (due || millis() - countedAt >= wait) writeOn(0, counters())
                 }
                 0x00 -> if (newLogin) writeOn(0, counters())
             }
@@ -461,18 +468,28 @@ class TutkControlLink(
         return packet
     }
 
+    /** Az élőkép minősége a hibajelentéshez. */
+    fun pictureSummary() = "pótolt csomag: ${media.recovered}, kimaradt képkocka: ${media.lostFrames}"
+
     private var counterNumber = 0
 
+    private var countedAt = 0L
+
+    /** Mit kapott meg eddig a telefon. A végén a hiányzó képcsomagok állnak, az utolsó hiánytalanhoz képest. */
     private fun counters(): ByteArray {
-        val packet = packet(24)
+        val missing = media.missing()
+        val complete = media.completeUntil
+        val packet = packet(maxOf(24, 22 + missing.size * 2))
+        countedAt = millis()
         packet.putBytes(28, 0x09, 0x00, 0x0b, 0x00)
         synchronized(sendLock) { packet.putShortLe(28 + 4, sentCommands++) }
-        packet.putShortLe(28 + 8, media.previousChunk)
-        packet.putShortLe(28 + 10, media.lastChunk)
-        media.previousChunk = media.lastChunk
+        packet.putShortLe(28 + 8, complete)
+        packet.putShortLe(28 + 10, media.newestChunk)
         packet.putShortLe(28 + 12, received)
         packet.putShortLe(28 + 18, counterNumber++)
         packet.putShortLe(28 + 20, clock())
+        packet.putShortLe(28 + 14, missing.size)
+        missing.forEachIndexed { i, number -> packet.putShortLe(28 + 22 + i * 2, number - complete) }
         return packet
     }
 
@@ -538,6 +555,9 @@ class TutkControlLink(
         const val LOGIN_MS = 3_000L
         const val MIN_CONNECT_MS = 10_000L
         const val RESEND_MS = 700L
+        const val LIVE_STOP = 0x2FF
+        const val ACK_MS = 100L
+        const val GAP_ACK_MS = 15L
         const val RESENDS = 8
         const val SILENCE_MS = 30_000L
 

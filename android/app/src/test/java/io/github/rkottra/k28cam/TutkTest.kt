@@ -156,6 +156,8 @@ class TutkTest {
             assertEquals(i % 15 == 0, frame.isKey)
             assertEquals(78, frame.codec)
         }
+        // Az utánzott kamera minden 23. csomagot „elveszít”, és csak kérésre küldi el.
+        if (style != "classic") assertTrue(link.pictureSummary(), link.pictureSummary().endsWith(": 0") && "csomag: 0" !in link.pictureSummary())
     }
 
     @Test

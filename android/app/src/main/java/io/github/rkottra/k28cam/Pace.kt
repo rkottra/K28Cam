@@ -11,9 +11,23 @@ class Pace(private val delay: Long = 100_000) {
     private var lastTime = 0L
     private var longestWait = 0L
     private var longestStep = 0L
+    private var firstTime = 0L
 
-    /** Mikor látszódjon a kép, amelyet a kamera [time] időpontban vett fel, és [at] időpontban érkezett meg. */
-    fun dueAt(time: Long, at: Long): Long {
+    /** A kamera órájának egysége mikroszekundumban. Fél másodperc alatt derül ki, 0: még nem ismert. */
+    private var unit = 0L
+
+    /** Mikor látszódjon a kép. A [clock] a kamera órája a felvételkor, az [at] a megérkezés ideje. */
+    fun dueAt(clock: Long, at: Long): Long {
+        if (frames == 0) firstTime = clock
+        if (unit == 0L && frames > 0 && at - firstAt > 500_000) {
+            unit = if (clock - firstTime < (at - firstAt) / 50) 1_000 else 1
+            if (unit > 1) {
+                offset = at - clock * unit
+                lastTime = clock * unit
+                longestStep = 0
+            }
+        }
+        val time = clock * maxOf(unit, 1)
         val current = at - time
         // Az első képnél, illetve ha a kamera órája ugrott vagy áll, újrakezdi.
         if (frames == 0 || abs(current - offset) > RESTART) offset = current
