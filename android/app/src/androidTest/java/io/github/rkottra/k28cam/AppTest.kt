@@ -7,12 +7,14 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToLog
 import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -40,6 +42,7 @@ class AppTest {
     private fun shot(name: String) {
         rule.waitForIdle()
         Thread.sleep(700)
+        rule.onAllNodes(isRoot()).printToLog("K28kep-$name", maxDepth = 40)
         val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         File(rule.activity.getExternalFilesDir(null), "$name.png").outputStream().use {
             image.compress(Bitmap.CompressFormat.PNG, 100, it)

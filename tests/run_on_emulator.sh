@@ -8,5 +8,7 @@ adb install -r apk/app-debug-androidTest.apk || exit 1
 adb logcat -c
 adb shell am instrument -w $app.test/androidx.test.runner.AndroidJUnitRunner | tee kepek/eredmeny.txt
 adb pull /sdcard/Android/data/$app/files/. kepek/
-adb logcat -d -s AndroidRuntime:E TestRunner:I > kepek/naplo.txt
+adb logcat -d -v raw > kepek/naplo.txt
+# A képernyők szövegei és helyzete, összeomlásnál a hibaüzenet.
+adb logcat -d -v tag | grep -E "K28kep|AndroidRuntime" | head -n 1500
 grep -q "^OK (" kepek/eredmeny.txt

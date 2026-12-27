@@ -35,6 +35,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     lint {
+        textReport = true
+        // Téves riasztás: a produceState mindkét helyen értéket ad.
+        disable += "ProduceStateDoesNotAssignValue"
         // A fordítás lehet hiányos, ilyenkor az angol szöveg látszik.
         disable += "MissingTranslation"
         // A verziókat tudatosan rögzítjük.
