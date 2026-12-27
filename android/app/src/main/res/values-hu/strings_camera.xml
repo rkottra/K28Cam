@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A kamera saját beállításainak nevei -->
+<resources>
+    <string name="setting_record_resolution">Felbontás</string>
+    <string name="setting_record_eis">Képstabilizálás</string>
+    <string name="setting_camera_distortioncalibration">Torzításjavítás</string>
+    <string name="setting_device_motor">Arckövetés videónál</string>
+    <string name="setting_camera_whitebalance">Fehéregyensúly</string>
+    <string name="setting_camera_exposure">Expozíció</string>
+    <string name="setting_camera_metering">Fénymérés</string>
+    <string name="setting_camera_sharpness">Élesség</string>
+    <string name="setting_video_quality">Videó minősége</string>
+    <string name="setting_camera_iso">ISO</string>
+    <string name="setting_camera_timewatermark">Vízjel</string>
+    <string name="setting_record_audio">Hang</string>
+    <string name="setting_record_slowmotion">Lassítás</string>
+    <string name="setting_record_length">Egy videó hossza</string>
+    <string name="setting_timelapse_resolution">Felbontás</string>
+    <string name="setting_record_interval">Képek közti idő</string>
+    <string name="setting_video_length">Videó hossza</string>
+    <string name="setting_photo_resolution">Fotó mérete</string>
+    <string name="setting_photo_countdown">Visszaszámlálás</string>
+    <string name="setting_photo_interval">Fotók közti idő</string>
+    <string name="setting_photo_freq">Sorozat sebessége</string>
+    <string name="setting_camera_imagerotation">Kép elforgatása</string>
+    <string name="setting_camera_lightsourcefrequency">Hálózati frekvencia</string>
+    <string name="setting_camera_ledindicator">Jelzőfény</string>
+    <string name="setting_camera_autoscreensaver">Képernyővédő</string>
+    <string name="setting_device_mic2">Mikrofon</string>
+    <string name="setting_camera_timedshutdown">Automatikus kikapcsolás</string>
+    <string name="setting_device_beep">Gombhang</string>
+    <string name="setting_device_language">Menü nyelve</string>
+    <string name="setting_device_datetime_format">Dátumforma</string>
+    <string name="value_auto">Automata</string>
+    <string name="value_sunny">Napos</string>
+    <string name="value_cloudy">Felhős</string>
+    <string name="value_incandescent">Izzólámpa</string>
+    <string name="value_fluorescence">Fénycső</string>
+    <string name="value_average">Átlag</string>
+    <string name="value_center">Középre súlyozott</string>
+    <string name="value_spot">Pont</string>
+    <string name="value_matrix">Mátrix</string>
+    <string name="value_high">Magas</string>
+    <string name="value_middle">Közepes</string>
+    <string name="value_low">Alacsony</string>
+    <string name="value_off">Ki</string>
+    <string name="value_on">Be</string>
+    <string name="value_unlimited">Korlátlan</string>
+    <string name="value_built_in">Beépített</string>
+    <string name="value_external">Külső</string>
+</resources>

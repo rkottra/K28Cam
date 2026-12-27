@@ -9,6 +9,8 @@ import io.github.rkottra.k28cam.core.Profile
 import io.github.rkottra.k28cam.core.broadcastOf
 import io.github.rkottra.k28cam.core.sameSubnet
 import org.json.JSONObject
+import io.github.rkottra.k28cam.core.CameraControl
+import io.github.rkottra.k28cam.core.SettingNames
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -257,5 +259,19 @@ class CoreTest {
         assertEquals("192.168.10.255", broadcastOf(ip("192.168.10.100"), 24))
         assertEquals("10.0.15.255", broadcastOf(ip("10.0.2.16"), 20))
         assertNull(broadcastOf(ip("fe80::1"), 64))
+    }
+
+    /** A kamera fájljainak szerkezete, rövidítve. */
+    @Test
+    fun namesTheSettingsOfTheCamera() {
+        val names = SettingNames(
+            """<resources><string-array name="system_setting_keys"><item>ml_device_beep</item><!-- <item>x</item> --><item>ml_device_format</item><item>ml_uj</item></string-array></resources>""",
+            """<resources><string-array name="ml_device_beep"><item>keytone</item><item>High</item><item>Low &amp; soft</item></string-array></resources>""",
+        )
+        val found = names.describe(CameraControl.SYSTEM_MODE, mapOf(2 to 4, 1 to -1, 0 to 1))
+        assertEquals(
+            listOf(SettingNames.Setting("ml_device_beep", 0, "keytone", "Low & soft", 1), SettingNames.Setting("ml_uj", 2, null, null, 4)),
+            found,
+        )
     }
 }

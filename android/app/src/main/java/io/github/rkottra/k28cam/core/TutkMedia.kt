@@ -8,9 +8,13 @@ import java.io.ByteArrayOutputStream
 
 /** Egy teljes képkocka. Az [info] a TUTK leíró fejléce, a [data] a tömörített kép. */
 class TutkFrame(val info: ByteArray, val data: ByteArray) {
-    /** 78: H.264, 80: H.265. */
     val codec: Int get() = if (info.size < 2) -1 else info.shortLe(0)
     val isKey: Boolean get() = info.size > 2 && info[2].toInt() == 1
+
+    companion object {
+        const val H264 = 78
+        const val H265 = 80
+    }
 }
 
 /** A több csomagban érkező képkockákat rakja össze. A hiányos képkockát eldobja. */
@@ -20,9 +24,9 @@ internal class TutkMedia {
     private var nextChunk = 0
 
     // Az új protokoll nyugtáihoz.
-    var lastChunk = 0
+    var lastChunk = 0xffff
         private set
-    var previousChunk = 0
+    var previousChunk = 0xffff
 
     /** Más üzenet is viheti tovább a nyugtázandó sorszámot. */
     fun seen(number: Int) {
@@ -103,13 +107,18 @@ internal class TutkMedia {
         if (!isLast) return
         lastChunk = number
         val all = buffer.toByteArray()
-        val dataSize = all.size - INFO_SIZE
+        // A K28 16 bájtos leírót küld, más kiadások 32 bájtosat. A kodek jele dönti el, melyik van a végén.
+        val dataSize = all.size - if (codecAt(all, LONG_INFO) !in CODECS && codecAt(all, SHORT_INFO) in CODECS) SHORT_INFO else LONG_INFO
         onFrameEnd(if (dataSize <= 0) null else TutkFrame(all.copyOfRange(dataSize, all.size), all.copyOf(dataSize)))
     }
 
     private companion object {
         const val MAX_FRAME = 8 * 1024 * 1024
         const val REORDER = 5
-        const val INFO_SIZE = 32
+        const val LONG_INFO = 32
+        const val SHORT_INFO = 16
+        val CODECS = setOf(TutkFrame.H264, TutkFrame.H265)
+
+        fun codecAt(data: ByteArray, fromEnd: Int): Int = if (data.size < fromEnd) -1 else data.shortLe(data.size - fromEnd)
     }
 }

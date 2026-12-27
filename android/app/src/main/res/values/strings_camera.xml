@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the camera's own settings -->
+<resources>
+    <string name="setting_record_resolution">Resolution</string>
+    <string name="setting_record_eis">Image stabilization</string>
+    <string name="setting_camera_distortioncalibration">Distortion correction</string>
+    <string name="setting_device_motor">Face tracking in video</string>
+    <string name="setting_camera_whitebalance">White balance</string>
+    <string name="setting_camera_exposure">Exposure</string>
+    <string name="setting_camera_metering">Metering</string>
+    <string name="setting_camera_sharpness">Sharpness</string>
+    <string name="setting_video_quality">Video quality</string>
+    <string name="setting_camera_iso">ISO</string>
+    <string name="setting_camera_timewatermark">Watermark</string>
+    <string name="setting_record_audio">Sound</string>
+    <string name="setting_record_slowmotion">Slow motion</string>
+    <string name="setting_record_length">Clip length</string>
+    <string name="setting_timelapse_resolution">Resolution</string>
+    <string name="setting_record_interval">Capture interval</string>
+    <string name="setting_video_length">Video length</string>
+    <string name="setting_photo_resolution">Photo size</string>
+    <string name="setting_photo_countdown">Countdown</string>
+    <string name="setting_photo_interval">Photo interval</string>
+    <string name="setting_photo_freq">Burst speed</string>
+    <string name="setting_camera_imagerotation">Image rotation</string>
+    <string name="setting_camera_lightsourcefrequency">Mains frequency</string>
+    <string name="setting_camera_ledindicator">Indicator light</string>
+    <string name="setting_camera_autoscreensaver">Screen saver</string>
+    <string name="setting_device_mic2">Microphone</string>
+    <string name="setting_camera_timedshutdown">Automatic power off</string>
+    <string name="setting_device_beep">Key sound</string>
+    <string name="setting_device_language">Menu language</string>
+    <string name="setting_device_datetime_format">Date format</string>
+    <string name="value_auto">Automatic</string>
+    <string name="value_sunny">Sunny</string>
+    <string name="value_cloudy">Cloudy</string>
+    <string name="value_incandescent">Incandescent</string>
+    <string name="value_fluorescence">Fluorescent</string>
+    <string name="value_average">Average</string>
+    <string name="value_center">Center-weighted</string>
+    <string name="value_spot">Spot</string>
+    <string name="value_matrix">Matrix</string>
+    <string name="value_high">High</string>
+    <string name="value_middle">Medium</string>
+    <string name="value_low">Low</string>
+    <string name="value_off">Off</string>
+    <string name="value_on">On</string>
+    <string name="value_unlimited">Unlimited</string>
+    <string name="value_built_in">Built-in</string>
+    <string name="value_external">External</string>
+</resources>

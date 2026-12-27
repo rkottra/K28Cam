@@ -62,6 +62,9 @@ class TutkControlLink(
     private var pending: Pending? = null
     private val recent = ArrayDeque<Int>()
 
+    /** Az utolsó hiánytalanul megkapott kameraüzenet sorszáma. A kamera csak ennek visszaigazolása után küld újat. */
+    private var received = NOTHING
+
     /** Szól a kamerának is, különben az még egy ideig foglaltnak tartja a kapcsolatot. Hálózati szálon kell hívni. */
     override fun close() {
         closed = true
@@ -191,6 +194,7 @@ class TutkControlLink(
                         log.note("nincs nyugta, másik forma: $format")
                         current.packet = command(current.type, current.payload)
                     }
+                    log.note("> ${current.type} újra (${current.tries + 1}.)")
                     transmit(current)
                 }
             }
@@ -247,6 +251,9 @@ class TutkControlLink(
         if (number in recent) return false
         recent.addLast(number)
         if (recent.size > 32) recent.removeFirst()
+        // Ha közben egy üzenet elveszett, a nyugta megáll előtte, és a kamera megismétli.
+        if (received == NOTHING) received = number
+        while (((received + 1) and 0xffff) in recent) received = (received + 1) and 0xffff
         return true
     }
 
@@ -264,8 +271,7 @@ class TutkControlLink(
             0x0103, 0x0104 -> media.classic(body)?.let(onFrame)
             0x0070 -> {
                 if (body.shortBe(8) == 0x0070) {
-                    writeOn(0, counters())
-                    return incoming(body, 28, body.shortLe(10))
+                    return incoming(body, 28, body.shortLe(10)).also { writeOn(0, counters()) }
                 }
                 val ack = packet(24)
                 ack.putBytes(28, 0x00, 0x71)
@@ -284,11 +290,10 @@ class TutkControlLink(
             }
             0x0c00, 0x0b00 -> {
                 media.seen(body.shortLe(4))
+                val message = if (body.shortBe(16) == 0x0070) incoming(body, 36, body.shortLe(18)) else null
+                if (body.shortBe(16) == 0x0071) acknowledge(certain = true)
                 writeOn(0, counters())
-                when (body.shortBe(16)) {
-                    0x0070 -> return incoming(body, 36, body.shortLe(18))
-                    0x0071 -> acknowledge(certain = true)
-                }
+                return message
             }
             0x0900 -> acknowledge(certain = false)
             else -> when (body[0].toInt()) {
@@ -352,7 +357,9 @@ class TutkControlLink(
         if (synchronized(sendLock) { pending?.type } == type - 1) acknowledge(certain = true)
         if (!isNew(number)) return null
         val payload = body.copyOfRange(at + 4, body.size)
-        log.note("< $type [${payload.size}] ${payload.hex()}")
+        // A felvétel idejét jelző üzenetekből tizedenként egy elég, különben kiszorítanák a napló többi részét.
+        val tick = type == 1638 && payload.size >= 8 && payload.intLe(0) == 6 && payload.intLe(4) % 10 != 0
+        if (!tick) log.note("< $type [${payload.size}] ${payload.hex()}")
         return ControlMessage(type, payload)
     }
 
@@ -463,7 +470,7 @@ class TutkControlLink(
         packet.putShortLe(28 + 8, media.previousChunk)
         packet.putShortLe(28 + 10, media.lastChunk)
         media.previousChunk = media.lastChunk
-        packet.putShortLe(28 + 12, PROTOCOL)
+        packet.putShortLe(28 + 12, received)
         packet.putShortLe(28 + 18, counterNumber++)
         packet.putShortLe(28 + 20, clock())
         return packet
@@ -520,7 +527,7 @@ class TutkControlLink(
         val LOGIN_REPLIES = setOf(0x14, NEW_LOGIN)
         const val NEW_LOGIN = 0x21
         const val GOODBYE = 0x0418
-        const val PROTOCOL = 0x0b
+        const val NOTHING = 0xffff
 
         const val SEARCH = 0
         const val DIRECT_SEARCH = 1

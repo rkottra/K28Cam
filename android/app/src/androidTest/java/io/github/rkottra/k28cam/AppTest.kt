@@ -54,15 +54,24 @@ class AppTest {
     fun stop() = scenario.close()
 
     private fun launch(host: String = "10.0.2.2", port: Int = 8082) {
-        app.profiles.save(app.profiles.all().first().copy(host = host, port = port, retries = 0))
+        // Az emulátor az indulása után még lassú lehet, ezért a jó címre több időt adunk.
+        val timeout = if (host == "10.0.2.2") 15.0 else 5.0
+        app.profiles.save(app.profiles.all().first().copy(host = host, port = port, retries = 0, timeoutSeconds = timeout))
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("hu")) }
         await(By.text("Csatlakozás"))
         scenario.onActivity { localized = it }
     }
 
-    private fun await(selector: BySelector, seconds: Int = 20): UiObject2 =
-        device.wait(Until.findObject(selector), seconds * 1000L) ?: fail("Nem jelent meg: $selector")
+    /** Az akadálymentes felület gyorsítótára néha elavul. A szolgáltatás adatainak újbóli megadása kiüríti. */
+    private fun await(selector: BySelector, seconds: Int = 20): UiObject2 {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        repeat(seconds) {
+            device.wait(Until.findObject(selector), 1000L)?.let { return it }
+            automation.serviceInfo = automation.serviceInfo
+        }
+        fail("Nem jelent meg: $selector")
+    }
 
     private fun fail(message: String): Nothing {
         shot("hiba")
@@ -131,10 +140,10 @@ class AppTest {
     }
 
     /** A lejátszó közepén a várt színű videónak kell látszania. A vezérlőgombok miatt van tűrés. */
-    private fun awaitVideo(expected: Int) {
+    private fun awaitVideo(expected: Int, at: Pair<Int, Int>? = null) {
         repeat(40) {
             val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            val color = image.getPixel(image.width / 3, image.height / 2)
+            val color = image.getPixel(at?.first ?: (image.width / 3), at?.second ?: (image.height / 2))
             val near = listOf<(Int) -> Int>(Color::red, Color::green, Color::blue).all { abs(it(color) - it(expected)) < 40 }
             if (near) return
             Thread.sleep(500)
@@ -185,11 +194,18 @@ class AppTest {
         await(By.text(text(R.string.card_free, "%.1f".format(45210 / 1024f), "%.1f".format(60906 / 1024f))))
         shot("12-tavkioldo")
 
+        await(By.text(text(R.string.live_show))).click()
+        await(By.desc(text(R.string.live_picture)))
+        awaitVideo(LIVE_COLOR, await(By.desc(text(R.string.live_picture))).visibleBounds.let { it.left + it.width() / 3 to it.centerY() })
+        shot("17-elokep")
+
         await(By.desc(text(R.string.start_recording))).click()
         await(By.text(Pattern.compile("00:0[2-9]")))
         shot("13-felvetel")
         await(By.desc(text(R.string.stop))).click()
         await(By.text(text(R.string.finished_count, 1)))
+        await(By.text(text(R.string.live_hide))).click()
+        await(By.text(text(R.string.live_show)))
 
         await(By.text(text(R.string.mode_photo))).click()
         await(By.desc(text(R.string.take_photo))).click()
@@ -198,6 +214,31 @@ class AppTest {
 
         await(By.desc(text(R.string.back))).click()
         await(By.text(text(R.string.gallery_help)))
+    }
+
+    @Test
+    fun showsTheSettingsOfTheCamera() {
+        launch()
+        await(By.text(text(R.string.connect))).click()
+        await(By.desc(text(R.string.camera_settings))).click()
+        // A videó mód az aktuális, ezért annak a beállításai látszanak először.
+        await(By.text(text(R.string.setting_record_resolution)))
+        await(By.text("4K"))
+        await(By.text(text(R.string.value_on)))
+        shot("18-kamera-beallitasok")
+        await(By.text(text(R.string.settings_general))).click()
+        await(By.text(text(R.string.setting_device_beep)))
+        await(By.text(text(R.string.value_middle)))
+        await(By.desc(text(R.string.back))).click()
+        await(By.text(text(R.string.gallery_help)))
+
+        // A távkioldóból nyitva oda tér vissza, a kapcsolat megmarad.
+        await(By.text(text(R.string.remote))).click()
+        await(By.text(text(R.string.battery_percent, 76)))
+        await(By.text(text(R.string.settings))).click()
+        await(By.text(text(R.string.setting_record_resolution)))
+        await(By.desc(text(R.string.back))).click()
+        await(By.desc(text(R.string.start_recording)))
     }
 
     @Test
@@ -261,6 +302,7 @@ class AppTest {
         const val LOG = "K28proba"
         const val PREVIEW_COLOR = 0x1F9E5A
         const val VIDEO_COLOR = 0xB0209C
+        const val LIVE_COLOR = 0x2A6FB0
         val CAMERA_FILES = (0..6).map { "ANMP000$it.jpg" } + "VID_0007.mp4" + "VID_0008.mp4" + "VID_0009.mp4"
     }
 }

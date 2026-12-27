@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import android.view.Surface
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,12 +24,14 @@ import io.github.rkottra.k28cam.core.MediaItem
 import io.github.rkottra.k28cam.core.Options
 import io.github.rkottra.k28cam.core.Problem
 import io.github.rkottra.k28cam.core.Profile
+import io.github.rkottra.k28cam.core.SettingNames
 import io.github.rkottra.k28cam.core.TcpControlLink
 import io.github.rkottra.k28cam.core.TutkControlLink
 import io.github.rkottra.k28cam.core.asCameraException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +53,14 @@ import kotlin.concurrent.thread
 
 enum class Step { NETWORK, CAMERA, MEDIA }
 enum class StepState { WAITING, RUNNING, DONE, FAILED }
-enum class Screen { CONNECT, GALLERY, VIEWER, REMOTE, PROBES, SETTINGS }
+enum class Screen { CONNECT, GALLERY, VIEWER, REMOTE, CAMERA_SETTINGS, PROBES, SETTINGS }
+
+data class LiveState(
+    val on: Boolean = false,
+    /** Az első kép méretaránya. Addig null, amíg semmi sem látszik. */
+    val ratio: Float? = null,
+    val failed: Boolean = false,
+)
 
 data class DownloadState(
     val current: MediaItem? = null,
@@ -81,6 +91,11 @@ data class UiState(
     val download: DownloadState = DownloadState(),
     val hasRemote: Boolean = false,
     val control: ControlState = ControlState(),
+    /** Csak TUTK-kapcsolaton érkezhet élőkép. */
+    val hasLive: Boolean = false,
+    val live: LiveState = LiveState(),
+    val settingNames: SettingNames? = null,
+    val settingsOf: Int = CameraControl.SYSTEM_MODE,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -356,11 +371,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Távkioldó ---
 
-    fun openRemote() {
+    fun openRemote() = openControl(Screen.REMOTE)
+
+    /** A távkioldóból nyitva a kapcsolat megmarad, a galériából nyitva most épül fel. */
+    fun openCameraSettings() {
+        returnTo = state.value.screen
+        if (control != null && state.value.control.ready) {
+            mutableState.update { it.copy(screen = Screen.CAMERA_SETTINGS) }
+        } else {
+            openControl(Screen.CAMERA_SETTINGS)
+        }
+    }
+
+    fun retryControl() = openControl(state.value.screen)
+
+    fun closeCameraSettings() {
+        if (returnTo == Screen.REMOTE && control != null) mutableState.update { it.copy(screen = Screen.REMOTE) } else closeRemote()
+    }
+
+    private var returnTo = Screen.GALLERY
+
+    /** A nevek a kamera fájljaiból jönnek, ezért csak egyszer kell őket letölteni. */
+    fun readSettings(mode: Int) {
+        mutableState.update { it.copy(settingsOf = mode) }
+        val camera = client
+        viewModelScope.launch {
+            if (state.value.settingNames == null && camera != null) {
+                try {
+                    val names = withContext(Dispatchers.IO) { camera.settingNames() }
+                    mutableState.update { it.copy(settingNames = names) }
+                } catch (e: CameraException) {
+                    // A nevek nélkül is olvashatók az értékek.
+                }
+            }
+        }
+        command { it.readSettings(mode) }
+    }
+
+    private fun openControl(screen: Screen) {
         val target = network ?: return
         val options = state.value.profile.parsedOptions()
         stopControl()
-        mutableState.update { it.copy(screen = Screen.REMOTE, problem = null, control = ControlState()) }
+        mutableState.update { it.copy(screen = screen, problem = null, control = ControlState(), hasLive = Options.TUTK in options.controlProtocols) }
         val address = host
         val timeout = state.value.profile.timeoutSeconds
         val log = ControlLog()
@@ -370,6 +422,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     address, options.tutkPort, timeout, options.tutkUser, options.tutkPassword, log,
                     newSocket = { DatagramSocket().also(target::bindSocket) },
                     searchHosts = networks.broadcastAddresses(target),
+                    onFrame = { frame ->
+                        frameAt = System.nanoTime()
+                        decoder?.offer(frame)
+                    },
                 )
             } else {
                 TcpControlLink(
@@ -426,8 +482,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (changed) refresh()
     }
 
+    // --- Élőkép ---
+
+    @Volatile private var decoder: LiveDecoder? = null
+    @Volatile private var frameAt = 0L
+    private var liveJob: Job? = null
+
+    fun showLive(on: Boolean) = mutableState.update { it.copy(live = LiveState(on = on)) }
+
+    /** A képernyőn megjelent felülettel indul, és annak eltűnésével áll le az élőkép, így a háttérben sem fut. */
+    fun startLive(surface: Surface) {
+        val camera = control ?: return
+        val log = controlLog
+        stopLive()
+        decoder = LiveDecoder(
+            surface,
+            note = { log?.note(it) },
+            onSize = { width, height ->
+                mutableState.update { it.copy(live = it.live.copy(ratio = width.toFloat() / maxOf(height, 1))) }
+            },
+            onFailure = { mutableState.update { it.copy(live = LiveState(failed = true)) } },
+        )
+        liveJob = viewModelScope.launch(Dispatchers.IO) {
+            // Módváltás után a kamera abbahagyhatja a küldést, ilyenkor újra kérjük.
+            while (isActive) {
+                if (System.nanoTime() - frameAt > SILENT_NS) runCatching { camera.showLive(true) }
+                delay(4_000)
+            }
+        }
+    }
+
+    fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+        frameAt = 0
+        val active = decoder ?: return
+        decoder = null
+        active.close()
+        mutableState.update { it.copy(live = it.live.copy(ratio = null)) }
+        control?.let { camera -> viewModelScope.launch(Dispatchers.IO) { runCatching { camera.showLive(false) } } }
+    }
+
     private fun stopControl() {
         val camera = control ?: return
+        stopLive()
+        mutableState.update { it.copy(live = LiveState()) }
         control = null
         controlJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) { camera.close() }
@@ -553,11 +652,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        decoder?.close()
         control?.let { camera -> thread { camera.close() } }
         networks.close()
     }
 
     private companion object {
         const val PREVIEW_SIZE = 2400
+        const val SILENT_NS = 3_000_000_000L
     }
 }

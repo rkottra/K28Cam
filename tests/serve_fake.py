@@ -63,7 +63,9 @@ def camera_files() -> dict[str, bytes]:
     ).encode()
     files[language + "zh-EN.xml"] = (
         '<resources><string-array name="ml_record_resolution"><item>Resolution</item><item>5K</item><item>4K</item><item>1080P</item></string-array>'
-        '<string-array name="ml_record_eis"><item>EIS</item><item>Off</item><item>On</item></string-array></resources>'
+        '<string-array name="ml_record_eis"><item>EIS</item><item>Off</item><item>On</item></string-array>'
+        '<string-array name="ml_record_audio"><item>Sound</item><item>OFF</item><item>ON</item></string-array>'
+        '<string-array name="ml_device_beep"><item>keytone</item><item>High</item><item>Middle</item></string-array></resources>'
     ).encode()
     rows = []
     for number in range(7):

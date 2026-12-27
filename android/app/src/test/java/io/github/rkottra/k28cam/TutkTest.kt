@@ -105,12 +105,31 @@ class TutkTest {
         until("mód") { state.mode == CameraMode.PHOTO && !state.busy }
         control.press()
         until("fotó") { state.finished == 2 && !state.busy }
+        control.readSettings(CameraMode.PHOTO.code)
+        control.readSettings(CameraControl.SYSTEM_MODE)
+        until("beállítások") { state.settings.size == 2 }
+        assertEquals(mapOf(0 to 1, 1 to 1, 2 to 0), state.settings[CameraControl.SYSTEM_MODE])
         assertNull(problem)
 
         // Az elveszett és megismételt csomag ellenére minden parancs egyszer érkezett meg.
-        val changing = commands.filter { it.startsWith("parancs") }.map { it.split(" ")[1].toInt() }.filter { it !in setOf(1636, 1607) }
+        val changing = commands.filter { it.startsWith("parancs") }.map { it.split(" ")[1].toInt() }.filter { it !in setOf(1636, 1607, 1617, 1619) }
         assertEquals(listOf(1634, 1634, 1613, 1632), changing)
         assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
+    }
+
+    /** A valódi K28 a 13. üzenete után elhallgatott, mert rossz sorszámot kapott vissza. */
+    @Test
+    fun aLongRecordingCanBeStopped() {
+        val control = connect(startCamera("modern"))
+        until("állapot") { state.canPress }
+        control.changeMode(CameraMode.SLOW_MOTION)
+        until("mód") { state.mode == CameraMode.SLOW_MOTION && !state.busy }
+        control.press()
+        until("hosszú felvétel", 20) { state.running && (state.seconds ?: 0) >= 40 }
+        control.press()
+        until("vége") { !state.running && state.finished == 1 }
+        assertNull(problem)
+        assertTrue("elakadt" !in commands)
     }
 
     @Test
@@ -119,7 +138,11 @@ class TutkTest {
     @Test
     fun receivesTheLivePictureFromANewerCamera() = receivesLivePicture("modern")
 
+    @Test
+    fun receivesTheLivePictureWithALongDescriptor() = receivesLivePicture("extended")
+
     private fun receivesLivePicture(style: String) {
+        val expected = String(File("../../tests/data/elokep.h264").readBytes(), Charsets.ISO_8859_1).split("\u0000\u0000\u0000\u0001\u0009").drop(1).map { it.drop(1) }
         val frames = mutableListOf<TutkFrame>()
         val link = TutkControlLink("127.0.0.1", startCamera(style), 5.0, "admin", "123456", log, { DatagramSocket() }, onFrame = { frames.add(it) })
             .also(closing::add)
@@ -129,10 +152,9 @@ class TutkTest {
         while (System.nanoTime() < until && frames.size < 32) link.receive()
         assertTrue("${frames.size}\n${log.lines.joinToString("\n")}", frames.size >= 32)
         frames.forEachIndexed { i, frame ->
+            assertEquals(expected[i % expected.size], String(frame.data, Charsets.ISO_8859_1))
             assertEquals(i % 15 == 0, frame.isKey)
             assertEquals(78, frame.codec)
-            assertEquals(if (frame.isKey) 5021 else 705, frame.data.size)
-            assertEquals(0x55, frame.data.last().toInt())
         }
     }
 

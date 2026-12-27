@@ -13,6 +13,7 @@ import socket
 import struct
 import threading
 import time
+from pathlib import Path
 
 KEY = b"Charlie is the designer of P2P!!"
 ORDER = {
@@ -21,6 +22,7 @@ ORDER = {
     8: (7, 4, 3, 2, 1, 6, 5, 0),
     16: (11, 9, 8, 15, 13, 10, 12, 14, 2, 1, 5, 0, 6, 4, 7, 3),
 }
+LIVE = Path(__file__).parent / "data" / "elokep.h264"
 UID = b"K28FAKE0000000000001"
 
 
@@ -72,7 +74,9 @@ class FakeTutk:
         self.ready_at, self.heard = time.monotonic() + 0.3, time.monotonic()
         self.wrong = 0
         self.sid = bytes(16)
-        self.number, self.packets = 0, [0, 0]
+        self.number, self.packets = -1, [0, 0]
+        self.outbox: list[tuple[int, bytes]] = []
+        self.sent_at = 0.0
         self.unanswered: dict[int, bytes] = {}
         self.seen: set[int] = set()
         self.dropped = False
@@ -163,6 +167,9 @@ class FakeTutk:
         elif command == b"\x00\x70":
             if self.style == "extended" or self.modern != (body[8:10] == b"\x00\x70"):
                 return  # más formájú parancsot nem ért
+            if self.unanswered and time.monotonic() - self.sent_at > 1:
+                print("elakadt", flush=True)
+                return  # a valódi kamera is elhallgat, ha nem kap nyugtát
             number = struct.unpack_from("<H", body, 4)[0]
             if not self.dropped:
                 self.dropped = True  # az első parancs „elvész”, a kliensnek ismételnie kell
@@ -172,8 +179,13 @@ class FakeTutk:
             self.command(number, struct.unpack_from("<I", body, at)[0], body[at + 4:])
         elif command == b"\x00\x71":
             self.unanswered.pop(struct.unpack_from("<H", body, 4)[0], None)
+            self.next()
         elif command == b"\x09\x00":
-            self.unanswered.clear()
+            # A nyugta az utoljára megkapott üzenet sorszáma, 0xffff: még semmi.
+            seen = struct.unpack_from("<H", body, 12)[0]
+            for number in [n for n in self.unanswered if seen != 0xFFFF and n <= seen]:
+                del self.unanswered[number]
+            self.next()
 
     # --- Vezérlés ---
 
@@ -195,8 +207,15 @@ class FakeTutk:
                 body = b"\x00\x70\x0b\x00" + struct.pack("<HHHHHHHHI", number, 0, 0x7000, number, 1, 0, len(data) + 4, 0, number) + bytes(4) + data
             else:
                 body = b"\x00\x70\x08\x00" + struct.pack("<H", number) + bytes(10) + struct.pack("<HHI", len(data), 0, 77) + data
-            self.unanswered[number] = self.packet(0, body)
-            self.transmit(self.unanswered[number])
+            self.outbox.append((number, self.packet(0, body)))
+            self.next()
+
+    def next(self) -> None:
+        """Egyszerre egy üzenet van úton, a következő csak a nyugta után megy."""
+        if self.outbox and not self.unanswered:
+            number, packet = self.outbox.pop(0)
+            self.unanswered[number], self.sent_at = packet, time.monotonic()
+            self.transmit(packet)
 
     def event(self, state: int, value: int = 0) -> None:
         self.send(1638, struct.pack("<3i", state, value, 0))
@@ -232,12 +251,13 @@ class FakeTutk:
 
     def stream(self, client) -> None:
         """Másodpercenként 15 képkocka, minden 15. teljes. A nagyok több csomagban mennek."""
+        # Minden képkocka előtt egy határoló van (09), ez a valódi kamera képében nincs benne.
+        pictures = [part[1:] for part in LIVE.read_bytes().split(b"\0\0\0\1\x09")[1:]]
         number, chunk_number = 0, 0
         while self.live_view and self.client == client:
-            key = number % 15 == 0
-            image = (b"\0\0\0\1\x67\x42\0\x1f" + b"\0\0\0\1\x68\xce\x3c\x80" + b"\0\0\0\1\x65" if key else b"\0\0\0\1\x41") + b"\x55" * (5000 if key else 700)
-            info = struct.pack("<HBBBBHII", 78, int(key), 0, 1, 0, 0, 0, number * 66)
-            info += bytes(16) if self.modern else b""
+            image = pictures[number % len(pictures)]
+            info = struct.pack("<HBBBBHII", 78, int(b"\0\0\1\x67" in image[:64]), 0, 1, 0, 0, 0, number * 66)
+            info += bytes(16) if self.style == "extended" else b""  # a K28 leírója 16 bájtos
             data = image + info
             parts = [data[i:i + 1024] for i in range(0, len(data), 1024)]
             with self.lock:
@@ -256,7 +276,7 @@ class FakeTutk:
         second = 0
         while self.recording and self.client == client:
             self.event(6, second)
-            time.sleep(1)
+            time.sleep(0.25 if self.mode == 1 else 1)  # a lassított film ideje gyorsabban telik
             second += 1
 
 

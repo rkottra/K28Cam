@@ -132,6 +132,17 @@
     <string name="error_control_refused">The camera did not carry out the command.</string>
     <string name="hint_control">Close the camera\'s original app if it is running, then try again. Only one phone can control the camera at a time.</string>
     <string name="hint_control_refused">Check the card and the free space, and that the camera is not showing its menu.</string>
+    <string name="camera_settings">Camera settings</string>
+    <string name="settings_general">General</string>
+    <string name="settings_reading">Reading the settings\u2026</string>
+    <string name="settings_read_only">You can change these in the camera\'s own menu.</string>
+    <string name="setting_unknown">Setting %1$d</string>
+    <string name="firmware">Firmware</string>
+    <string name="live_show">Show live picture</string>
+    <string name="live_hide">Hide live picture</string>
+    <string name="live_waiting">Waiting for the live picture</string>
+    <string name="live_picture">Live picture</string>
+    <string name="live_failed">This phone could not show the live picture.</string>
     <plurals name="media_count">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>

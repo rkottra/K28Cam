@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,7 +53,7 @@ import io.github.rkottra.k28cam.core.ControlState
 import io.github.rkottra.k28cam.core.Problem
 
 @StringRes
-private fun nameOf(mode: CameraMode): Int = when (mode) {
+internal fun nameOf(mode: CameraMode): Int = when (mode) {
     CameraMode.VIDEO -> R.string.mode_video
     CameraMode.SLOW_MOTION -> R.string.mode_slow_motion
     CameraMode.LOOP -> R.string.mode_loop
@@ -77,6 +78,11 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                     }
                 },
+                actions = {
+                    TextButton(model::openCameraSettings, enabled = control.ready && !control.running && !control.busy) {
+                        Text(stringResource(R.string.settings))
+                    }
+                },
             )
         },
         bottomBar = { if (control.ready) ShutterBar(control, model::pressShutter) },
@@ -88,9 +94,10 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
             state.problem?.let { problem ->
                 val refused = problem.problem == Problem.CONTROL_REFUSED
                 ProblemCard(problem, model::report, onDismiss = if (refused) model::dismissProblem else null)
-                if (!refused) Button(model::openRemote, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
+                if (!refused) Button(model::retryControl, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
             }
             if (control.ready) {
+                if (state.hasLive) LivePicture(state.live, model)
                 Status(control)
                 Text(stringResource(R.string.mode), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,7 +122,7 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
 }
 
 @Composable
-private fun Status(control: ControlState) {
+internal fun Status(control: ControlState) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val battery = control.battery
         Line(
@@ -143,7 +150,7 @@ private fun cardText(control: ControlState): String = when {
 private fun gigabytes(megabytes: Int): String = "%.1f".format(megabytes / 1024f)
 
 @Composable
-private fun Line(@StringRes label: Int, value: String) {
+internal fun Line(@StringRes label: Int, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(1f))
