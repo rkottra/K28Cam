@@ -10,6 +10,21 @@
 | `i18n.py`, `locales/` | feliratok, nyelvenként egy fájl |
 | `cli.py` | parancssori felület |
 
+## Android-app
+
+Az `android` mappában van, Kotlin és Jetpack Compose. A profilokat a `k28cam/profiles` mappából veszi, így közösek a parancssoros változattal.
+
+| Rész | Feladata |
+| --- | --- |
+| `core/` | profil, HTTP, felismerés, letöltés; Android nélkül is tesztelhető |
+| `CameraNetworks.kt` | a kamera wifijének megtalálása és az app forgalmának odakötése |
+| `MediaDatabase.kt` | a fájllista beolvasása |
+| `Gallery.kt` | mentés a telefon galériájába |
+| `MainViewModel.kt` | a képernyők állapota |
+| `ui/` | a felület |
+
+A GitHub Actions minden pull requestnél lefordítja, majd emulátoron, utánzott kamerával végigpróbálja.
+
 ## Új kameracsalád
 
 Ha az eszköz ugyanígy HTTP-n adja a fájlokat, elég egy új profil. Más protokollhoz új modul kell:

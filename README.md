@@ -2,11 +2,23 @@
 
 Eszközprofilokra épülő kliens wifis kamerákhoz. Az első támogatott eszköz az 5K Pocket Cam (K28), de az eszközfüggő adatok profilban vannak, nem a kódban.
 
-**Állapot:** 0.1.0, korai próbaváltozat. A program egyelőre parancssoros, és **csak olvas**: listáz és letölt, a kamera beállításait és a kártyát nem módosítja. A tesztek egy utánzott kamerával futnak. Egy valódi K28 fájllistáját helyesen beolvassa, a letöltést még nem próbáltuk ki rajta.
+**Állapot:** 0.1.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. Mindkettő **csak olvas**: listáz és letölt, a kamera beállításait és a kártyát nem módosítja. A tesztek egy utánzott kamerával futnak. A fájllista szerkezetét és a letöltési utat egy valódi K28-cal ellenőriztük, az Android-appot még nem.
 
-A távlati cél egy androidos app magyar és angol felülettel. iPhone-változat nem készül.
+iPhone-változat nem készül.
 
-## Kipróbálás
+## Android-app
+
+Android 10 vagy újabb kell hozzá. Csatlakozik a kamerához, megmutatja a felvételeket, és letölti őket a telefon `DCIM/K28Cam` mappájába. Közben a mobilnet és a többi kapcsolat bekapcsolva maradhat. Magyarul és angolul tud.
+
+A telepíthető APK minden módosításnál elkészül:
+
+1. Nyisd meg az [Actions](https://github.com/rkottra/K28Cam/actions/workflows/android.yml) oldalt bejelentkezve, és azon a legutóbbi sikeres futást.
+2. Az oldal alján töltsd le a `K28Cam-apk` csomagot, és bontsd ki.
+3. Telepítsd az `app-debug.apk` fájlt.
+
+A próbaváltozatokat minden fordítás más kulccsal írja alá. Új változat előtt ezért törölni kell a régit, ezzel az app beállításai is elvesznek. A letöltött képek megmaradnak.
+
+## Parancssoros változat
 
 Python 3.10 vagy újabb kell hozzá, más csomag nem.
 

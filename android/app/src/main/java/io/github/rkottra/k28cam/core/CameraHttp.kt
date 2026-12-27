@@ -2,6 +2,7 @@ package io.github.rkottra.k28cam.core
 
 import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -16,6 +17,8 @@ class CameraHttp(
     private val port: Int,
     private val timeoutSeconds: Double,
     private val retries: Int,
+    /** Puszta kapcsolódás. Az Android HTTP-hibái elhallgatják a pontos okot, ez megmondja. */
+    private val probe: () -> Unit = {},
     private val open: (URL) -> HttpURLConnection,
 ) {
     private val entries = ArrayDeque<String>()
@@ -106,11 +109,21 @@ class CameraHttp(
         } catch (e: CameraException) {
             throw e
         } catch (e: IOException) {
-            val failure = classify(e)
+            val failure = classify(preciseCause(e))
             note(failure.message ?: failure.problem)
             throw failure
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun preciseCause(e: IOException): IOException {
+        if (e !is ConnectException) return e
+        return try {
+            probe()
+            e
+        } catch (exact: IOException) {
+            exact
         }
     }
 

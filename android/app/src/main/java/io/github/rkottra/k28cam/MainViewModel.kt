@@ -4,12 +4,12 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rkottra.k28cam.core.CameraClient
@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
 import java.net.Proxy
 
 enum class Step { NETWORK, CAMERA, MEDIA }
@@ -188,6 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         port = profile.port,
         timeoutSeconds = if (thorough) profile.timeoutSeconds else minOf(profile.timeoutSeconds, 2.0),
         retries = if (thorough) profile.retries else 0,
+        probe = { network.socketFactory.createSocket().use { it.connect(InetSocketAddress(host, profile.port), 2000) } },
     ) { url -> network.openConnection(url, Proxy.NO_PROXY) as HttpURLConnection }
 
     private fun onNetworkLost(lost: Network) {

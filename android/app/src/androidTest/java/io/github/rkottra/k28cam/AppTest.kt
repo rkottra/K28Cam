@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,7 +20,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -67,7 +67,8 @@ class AppTest {
         shot("1-kezdo")
         rule.onNodeWithText(text(R.string.connect)).performClick()
         rule.waitUntilAtLeastOneExists(hasText(text(R.string.gallery_help)), 20_000)
-        Thread.sleep(3000)
+        // Minden bélyegkép megjön, az utolsó kettő a fotóba ágyazottból.
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 8 }
         shot("2-galeria")
 
         rule.onNodeWithContentDescription("ANMP0006.jpg").performClick()
@@ -112,7 +113,7 @@ class AppTest {
         rule.waitUntilAtLeastOneExists(hasText(text(R.string.details_show)), 30_000)
         rule.onNodeWithText(text(R.string.details_show)).performClick()
         shot("7-hiba")
-        assertTrue(rule.onAllNodes(hasText("8099", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText(text(R.string.error_refused, "10.0.2.2", "8099")).assertExists()
     }
 
     @Test

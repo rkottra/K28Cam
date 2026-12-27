@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -208,7 +209,7 @@ private fun Tile(
         val bitmap = thumbnail?.bitmap
         when {
             bitmap != null -> Image(
-                bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                bitmap.asImageBitmap(), null, Modifier.fillMaxSize().testTag("thumbnail"), contentScale = ContentScale.Crop,
             )
             thumbnail == null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else -> Text(
