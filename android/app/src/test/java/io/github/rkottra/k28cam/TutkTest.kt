@@ -1,0 +1,132 @@
+package io.github.rkottra.k28cam
+
+import io.github.rkottra.k28cam.core.CameraControl
+import io.github.rkottra.k28cam.core.CameraException
+import io.github.rkottra.k28cam.core.CameraMode
+import io.github.rkottra.k28cam.core.ControlLog
+import io.github.rkottra.k28cam.core.ControlState
+import io.github.rkottra.k28cam.core.Problem
+import io.github.rkottra.k28cam.core.TutkCodec
+import io.github.rkottra.k28cam.core.TutkControlLink
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.net.DatagramSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/** A kamerát a `tests/fake_tutk.py` utánozza, amelyet egy független kliens, a go2rtc is elfogad. */
+class TutkTest {
+    private val closing = mutableListOf<AutoCloseable>()
+    private val commands = CopyOnWriteArrayList<String>()
+    private val log = ControlLog()
+
+    @Volatile private var state = ControlState()
+    @Volatile private var problem: CameraException? = null
+
+    @After
+    fun stop() = closing.forEach { it.close() }
+
+    private fun startCamera(protocol: Int): Int {
+        val process = ProcessBuilder("python3", "-m", "tests.fake_tutk", "--port", "0", "--protocol", "$protocol")
+            .directory(File("../..")).redirectErrorStream(true).start()
+        closing += AutoCloseable { process.destroy() }
+        val lines = process.inputStream.bufferedReader()
+        val port = lines.readLine().removePrefix("port ").toInt()
+        thread(isDaemon = true) { runCatching { lines.forEachLine(commands::add) } }
+        return port
+    }
+
+    private fun connect(port: Int, password: String = "123456", timeout: Double = 5.0): CameraControl {
+        val link = TutkControlLink("127.0.0.1", port, timeout, "admin", password, log, { DatagramSocket() })
+        val control = CameraControl(listOf(link), onState = { state = it }).also(closing::add)
+        thread(isDaemon = true) {
+            try {
+                control.run()
+            } catch (e: CameraException) {
+                problem = e
+            }
+        }
+        return control
+    }
+
+    private fun until(what: String, seconds: Int = 10, condition: () -> Boolean) {
+        repeat(seconds * 50) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("$what; $state; $problem; $commands\n${log.lines.joinToString("\n")}")
+    }
+
+    /** Az értékeket a go2rtc saját kódja számolta. */
+    @Test
+    fun scramblingMatchesGo2rtc() {
+        val expected = mapOf(
+            7 to "4466746e4f4354",
+            8 to "19486f776757424b",
+            16 to "1adbe9071df6075c0c77d97d85c0d8ea",
+            18 to "fa3be8211f96277c0c51399ea5c2f88ae1c1",
+            24 to "9b5be89f247689dc0cef59fe05c95e6a99c8eff7e7d7c2cb",
+            52 to "d8190a43c1b8c9126e331bb847ad9eacd3106353b0bec01be72312b74c5c96a5da1be84321b6c71c0c3319be45cd98aaf3ebc7e3",
+        )
+        expected.forEach { (size, hex) ->
+            val data = ByteArray(size) { (it * 7 + size).toByte() }
+            assertEquals(hex, TutkCodec.encode(data).joinToString("") { "%02x".format(it) })
+            assertArrayEquals(data, TutkCodec.decode(TutkCodec.encode(data)))
+        }
+    }
+
+    @Test
+    fun controlsAnOlderCamera() = controls(protocol = 0x12)
+
+    @Test
+    fun controlsANewerCamera() = controls(protocol = 0x19)
+
+    private fun controls(protocol: Int) {
+        val control = connect(startCamera(protocol))
+        until("állapot") { state.canPress }
+        assertEquals(CameraMode.VIDEO, state.mode)
+        assertEquals(76, state.battery)
+        assertEquals(45210, state.freeMb)
+
+        control.press()
+        until("felvétel") { state.running && (state.seconds ?: 0) >= 1 }
+        control.press()
+        until("vége") { !state.running && state.finished == 1 }
+        control.changeMode(CameraMode.PHOTO)
+        until("mód") { state.mode == CameraMode.PHOTO && !state.busy }
+        control.press()
+        until("fotó") { state.finished == 2 && !state.busy }
+        assertNull(problem)
+
+        // Az elveszett és megismételt csomag ellenére minden parancs egyszer érkezett meg.
+        val changing = commands.filter { it.startsWith("parancs") }.map { it.split(" ")[1].toInt() }.filter { it !in setOf(1636, 1607) }
+        assertEquals(listOf(1634, 1634, 1613, 1632), changing)
+        assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
+    }
+
+    @Test
+    fun explainsAWrongPasswordAndAMissingCamera() {
+        connect(startCamera(0x12), password = "rossz", timeout = 1.5)
+        until("bejelentkezés") { problem?.problem == Problem.CONTROL_LOGIN }
+        problem = null
+        connect(DatagramSocket().use { it.localPort }, timeout = 1.0)
+        until("nincs kamera") { problem?.problem == Problem.CONTROL_PORT }
+    }
+
+    @Test
+    fun aSecondConnectionWorksAfterTheFirst() {
+        val port = startCamera(0x12)
+        val first = connect(port)
+        until("első") { state.ready }
+        first.close()
+        state = ControlState()
+        connect(port)
+        until("második") { state.ready }
+        assertNull(problem)
+    }
+}

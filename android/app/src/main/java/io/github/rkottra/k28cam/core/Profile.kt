@@ -87,8 +87,16 @@ class Options(text: String) {
             map.keys().asSequence().associateWith { map.optString(it) }
         } ?: emptyMap()
 
-    /** A vezérlő kapcsolat portja, vagy null, ha a profil nem ad meg ilyet. Ekkor nincs távkioldó. */
+    /** A TCP-s vezérlés portja, vagy null, ha a profil nem ad meg ilyet. */
     val controlPort: Int? = port("control_port")
+
+    /** A vezérlés lehetséges útjai, sorrendben. Üres, ha a profil nem ad meg ilyet. Ekkor nincs távkioldó. */
+    val controlProtocols: List<String> = strings("control_protocols")
+        .ifEmpty { if (controlPort != null) listOf(TCP) else emptyList() }
+        .onEach { if (it != TCP && it != TUTK) throw CameraException(Problem.PROFILE_INVALID, "options.control_protocols", it) }
+    val tutkPort: Int = port("tutk_port") ?: 32761
+    val tutkUser: String = json.optString("tutk_user").take(256)
+    val tutkPassword: String = json.optString("tutk_password").take(256)
     val controlSearchPort: Int? = port("control_search_port")
     val controlUser: String = json.optString("control_user").take(63)
     val controlPassword: String = json.optString("control_password").take(63)
@@ -147,6 +155,11 @@ class Options(text: String) {
 
     private fun missing(name: String): Nothing =
         throw CameraException(Problem.PROFILE_INVALID, "options.$name", "-")
+
+    companion object {
+        const val TCP = "tcp"
+        const val TUTK = "tutk"
+    }
 }
 
 data class PlayableVersion(val path: String, val isPreview: Boolean)

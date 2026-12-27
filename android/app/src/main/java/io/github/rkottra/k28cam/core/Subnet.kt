@@ -12,3 +12,11 @@ fun sameSubnet(own: InetAddress, prefixLength: Int, host: InetAddress): Boolean 
         (a[bit / 8].toInt() and mask) == (b[bit / 8].toInt() and mask)
     }
 }
+
+/** Az IPv4-hálózat körcíme, vagy null, ha nincs ilyen. */
+fun broadcastOf(own: InetAddress, prefixLength: Int): String? {
+    val bytes = own.address
+    if (bytes.size != 4 || prefixLength !in 1..30) return null
+    for (bit in prefixLength until 32) bytes[bit / 8] = (bytes[bit / 8].toInt() or (0x80 shr (bit % 8))).toByte()
+    return InetAddress.getByAddress(bytes).hostAddress
+}

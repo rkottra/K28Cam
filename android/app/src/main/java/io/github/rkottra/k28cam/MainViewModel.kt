@@ -17,10 +17,14 @@ import io.github.rkottra.k28cam.core.CameraControl
 import io.github.rkottra.k28cam.core.CameraException
 import io.github.rkottra.k28cam.core.CameraHttp
 import io.github.rkottra.k28cam.core.CameraMode
+import io.github.rkottra.k28cam.core.ControlLog
 import io.github.rkottra.k28cam.core.ControlState
 import io.github.rkottra.k28cam.core.MediaItem
+import io.github.rkottra.k28cam.core.Options
 import io.github.rkottra.k28cam.core.Problem
 import io.github.rkottra.k28cam.core.Profile
+import io.github.rkottra.k28cam.core.TcpControlLink
+import io.github.rkottra.k28cam.core.TutkControlLink
 import io.github.rkottra.k28cam.core.asCameraException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var host: String = ""
     private var control: CameraControl? = null
     private var controlJob: Job? = null
-    private var controlLog: List<String> = emptyList()
+    private var controlLog: ControlLog? = null
     private var logs: List<CameraHttp> = emptyList()
     private var connectJob: Job? = null
     private var downloadJob: Job? = null
@@ -139,12 +143,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 client = found.client
                 network = found.network
                 host = found.host
-                controlLog = emptyList()
+                controlLog = null
                 mutableState.update {
                     it.copy(
                         connecting = false, screen = Screen.GALLERY, media = media, selected = emptySet(), saved = emptyMap(),
                         steps = Step.entries.associateWith { StepState.DONE }, cameraVersion = found.version,
-                        hasRemote = profile.parsedOptions().controlPort != null,
+                        hasRemote = profile.parsedOptions().controlProtocols.isNotEmpty(),
                         otherHost = found.host.takeIf { host -> host != profile.host },
                     )
                 }
@@ -355,18 +359,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openRemote() {
         val target = network ?: return
         val options = state.value.profile.parsedOptions()
-        val port = options.controlPort ?: return
         stopControl()
         mutableState.update { it.copy(screen = Screen.REMOTE, problem = null, control = ControlState()) }
         val address = host
+        val timeout = state.value.profile.timeoutSeconds
+        val log = ControlLog()
+        val links = options.controlProtocols.map { protocol ->
+            if (protocol == Options.TUTK) {
+                TutkControlLink(
+                    address, options.tutkPort, timeout, options.tutkUser, options.tutkPassword, log,
+                    newSocket = { DatagramSocket().also(target::bindSocket) },
+                    searchHosts = networks.broadcastAddresses(target),
+                )
+            } else {
+                TcpControlLink(
+                    address, options.controlPort ?: return, timeout, options.controlUser, options.controlPassword, log,
+                    newSocket = { target.socketFactory.createSocket() },
+                    announce = { message -> options.controlSearchPort?.let { announce(target, address, it, message) } },
+                )
+            }
+        }
+        controlLog = log
         val camera = CameraControl(
-            host = address,
-            port = port,
-            timeoutSeconds = state.value.profile.timeoutSeconds,
-            user = options.controlUser,
-            password = options.controlPassword,
-            newSocket = { target.socketFactory.createSocket() },
-            announce = { message -> options.controlSearchPort?.let { announce(target, address, it, message) } },
+            links = links,
             onState = { next -> mutableState.update { it.copy(control = next) } },
             onRefused = { mutableState.update { it.copy(problem = CameraException(Problem.CONTROL_REFUSED)) } },
         )
@@ -378,13 +393,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is CancellationException) throw e
                 // Egy már lecserélt kapcsolat hibája nem érdekes.
                 if (control === camera) mutableState.update { it.copy(problem = e.asCameraException(), control = ControlState()) }
-            } finally {
-                if (control === camera) controlLog = camera.log
             }
         }
     }
 
-    /** A gyári app is így keresi a kamerát. Nem minden hálózat enged körüzenetet, ezért közvetlenül is elküldjük. */
+    /** Keresőüzenet a TCP-s vezérléshez. Nem minden hálózat enged körüzenetet, ezért közvetlenül is elküldjük. */
     private fun announce(network: Network, host: String, port: Int, message: ByteArray) {
         DatagramSocket().use { socket ->
             network.bindSocket(socket)
@@ -415,7 +428,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun stopControl() {
         val camera = control ?: return
-        controlLog = camera.log
         control = null
         controlJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) { camera.close() }
@@ -521,7 +533,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             s.problem?.let { appendLine("Problem: ${it.message}") }
             s.viewed?.let { appendLine("Viewed: ${it.name}, mode=${it.mode}") }
             logs.flatMap { it.log }.takeLast(40).forEach { appendLine(it) }
-            val remote = control?.log ?: controlLog
+            val remote = controlLog?.lines.orEmpty()
             if (remote.isNotEmpty()) appendLine("Control:")
             remote.forEach { appendLine(it) }
         }

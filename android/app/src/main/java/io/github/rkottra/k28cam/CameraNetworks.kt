@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PatternMatcher
 import io.github.rkottra.k28cam.core.CameraException
 import io.github.rkottra.k28cam.core.Problem
+import io.github.rkottra.k28cam.core.broadcastOf
 import io.github.rkottra.k28cam.core.sameSubnet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +118,10 @@ class CameraNetworks(context: Context, private val onLost: (Network) -> Unit) {
         }
         if (!ok) throw CameraException(Problem.WIFI_NOT_JOINED, prefix)
     }
+
+    /** A hálózat körcímei, a kamera kereséséhez. */
+    fun broadcastAddresses(network: Network): List<String> =
+        networks[network]?.linkAddresses.orEmpty().mapNotNull { broadcastOf(it.address, it.prefixLength) }
 
     fun leave() {
         joined?.let { runCatching { manager.unregisterNetworkCallback(it) } }
