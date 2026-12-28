@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -28,6 +29,7 @@ class TutkTest {
 
     @Volatile private var state = ControlState()
     @Volatile private var problem: CameraException? = null
+    private val refusals = CopyOnWriteArrayList<Problem>()
 
     @After
     fun stop() = closing.forEach { it.close() }
@@ -44,7 +46,7 @@ class TutkTest {
 
     private fun connect(port: Int, password: String = "123456", timeout: Double = 5.0): CameraControl {
         val link = TutkControlLink("127.0.0.1", port, timeout, "admin", password, log, { DatagramSocket() })
-        val control = CameraControl(listOf(link), onState = { state = it }).also(closing::add)
+        val control = CameraControl(listOf(link), onState = { state = it }, onRefused = { refusals += it }).also(closing::add)
         thread(isDaemon = true) {
             try {
                 control.run()
@@ -108,9 +110,9 @@ class TutkTest {
         control.readSettings(CameraMode.PHOTO.code)
         control.readSettings(CameraControl.SYSTEM_MODE)
         until("beállítások") { state.settings.size == 2 }
-        assertEquals(mapOf(0 to 1, 1 to 1, 2 to 0), state.settings[CameraControl.SYSTEM_MODE])
+        assertEquals(mapOf(0 to 1, 1 to 1, 2 to -1), state.settings[CameraControl.SYSTEM_MODE])
         for (on in listOf(true, false)) {
-            control.setFaceTracking(on, 3)
+            control.changeSetting(0, 3, "ml_device_motor", if (on) 1 else 0)
             until("arckövetés: $on", 4) { state.settings[0]?.get(3) == (if (on) 1 else 0) && !state.busy }
         }
         assertNull(problem)
@@ -122,6 +124,34 @@ class TutkTest {
         val key = "ml_device_motor".toByteArray().joinToString("") { "%02x".format(it) }
         assertEquals("parancs 1615 0000000001000000" + key.padEnd(136, '0'), commands.first { it.startsWith("parancs 1615") })
         assertTrue(log.lines.none { "K28FAKE" in it || "4b3238" in it || "123456" in it })
+    }
+
+    @Test
+    fun changesSettingsAndReportsRefusals() {
+        val control = connect(startCamera("modern"))
+        until("állapot") { state.canPress }
+        fun change(mode: Int, index: Int, key: String, value: Int) = control.changeSetting(mode, index, key, value)
+
+        change(CameraControl.SYSTEM_MODE, 0, "ml_device_beep", 0)
+        until("általános beállítás", 4) { state.settings[8]?.get(0) == 0 && !state.busy }
+        // A kamera videó módban van, a fotó beállítása akkor is a fotóhoz kerül.
+        change(CameraMode.PHOTO.code, 0, "ml_record_resolution", 2)
+        until("más mód", 4) { state.settings[4]?.get(0) == 2 && !state.busy }
+        assertTrue(refusals.isEmpty())
+
+        change(CameraControl.SYSTEM_MODE, 1, "ml_device_language", 0)
+        until("át nem vett érték", 4) { refusals.size == 1 && !state.busy }
+        assertEquals(1, state.settings[8]?.get(1))
+        change(CameraMode.VIDEO.code, 1, "ml_record_eis", 0)
+        until("válasz nélkül", 12) { refusals.size == 2 && state.settings[0]?.get(1) == 1 }
+        assertEquals(setOf(Problem.SETTING_REFUSED), refusals.toSet())
+        assertNull(problem)
+
+        // Formázó és visszaállító parancs beállításként sem küldhető.
+        for (key in listOf("ml_device_format", "ml_device_resetfactory", "ml_device_wireless_reset", "ml_device_time_config")) {
+            assertThrows(IllegalArgumentException::class.java) { change(CameraControl.SYSTEM_MODE, 2, key, 1) }
+        }
+        assertTrue(commands.none { "ml_device_format".toByteArray().joinToString("") { "%02x".format(it) } in it })
     }
 
     /** A valódi K28 a 13. üzenete után elhallgatott, mert rossz sorszámot kapott vissza. */

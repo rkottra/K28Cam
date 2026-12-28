@@ -270,9 +270,10 @@ class CoreTest {
         )
         val found = names.describe(CameraControl.SYSTEM_MODE, mapOf(2 to 4, 1 to -1, 0 to 1))
         assertEquals(
-            listOf(SettingNames.Setting("ml_device_beep", 0, "keytone", "Low & soft", 1), SettingNames.Setting("ml_uj", 2, null, null, 4)),
+            listOf(SettingNames.Setting("ml_device_beep", 0, "keytone", "Low & soft", 1, listOf("High", "Low & soft")), SettingNames.Setting("ml_uj", 2, null, null, 4)),
             found,
         )
+        assertEquals(listOf(true, false), found.map { it.editable })
     }
 
     /** Egyenletesen felvett, de egyenetlenül érkező képek egyenletesen jelennek meg. */

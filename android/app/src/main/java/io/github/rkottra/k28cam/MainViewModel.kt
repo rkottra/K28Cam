@@ -412,7 +412,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFaceTracking(on: Boolean) {
         val index = state.value.trackingIndex ?: return
-        command { it.setFaceTracking(on, index) }
+        command { it.changeSetting(CameraMode.VIDEO.code, index, CameraControl.FACE_TRACKING, if (on) 1 else 0) }
+    }
+
+    /** A most látható beállítások egyikét módosítja a kamerán. */
+    fun changeSetting(setting: SettingNames.Setting, value: Int) {
+        val key = setting.key ?: return
+        val mode = state.value.settingsOf
+        command { it.changeSetting(mode, setting.index, key, value) }
     }
 
     private fun loadSettingNames() {
@@ -460,7 +467,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val camera = CameraControl(
             links = links,
             onState = { next -> mutableState.update { it.copy(control = next) } },
-            onRefused = { mutableState.update { it.copy(problem = CameraException(Problem.CONTROL_REFUSED)) } },
+            onRefused = { reason -> mutableState.update { it.copy(problem = CameraException(reason)) } },
         )
         control = camera
         controlJob = viewModelScope.launch {

@@ -39,18 +39,20 @@ data class ControlState(
 /**
  * A kamera távvezérlése. A [links] az üzenetek lehetséges útjai: sorban próbálja őket, és az elsőt használja, amelyik él.
  * Csak az itt felsorolt parancsokat tudja elküldeni: formázás, törlés, gyári visszaállítás és wifi-átnevezés
- * szándékosan nincs köztük. A beállításokat csak olvassa, egyetlen kivétel az arckövetés kapcsolója.
+ * szándékosan nincs köztük. Beállítást csak a [SettingNames.EDITABLE] listájáról módosít.
  */
 class CameraControl(
     private val links: List<ControlLink>,
     private val onState: (ControlState) -> Unit,
-    private val onRefused: () -> Unit = {},
+    private val onRefused: (Problem) -> Unit = {},
 ) : AutoCloseable {
 
     private enum class Command(val request: Int, val reply: Int) {
         CARD(1607, 1608), MODE(1613, 1614), PHOTO(1632, 1633), RECORD(1634, 1635), STATUS(1636, 1637),
         MODE_SETTINGS(1617, 1618), SYSTEM_SETTINGS(1619, 1620), CHANGE_SETTING(1615, 1616),
     }
+
+    private class Change(val mode: Int, val index: Int, val value: Int)
 
     private val lock = Any()
     private val started = System.nanoTime()
@@ -64,8 +66,8 @@ class CameraControl(
     private var answered = true
     private var refreshAt = 0L
     private var requested = 0
-    /** Az arckövetés sorszáma és kért értéke, amíg a visszaolvasás meg nem erősíti. */
-    private var tracking: Pair<Int, Int>? = null
+    /** A kért módosítás, amíg a visszaolvasás meg nem erősíti. */
+    private var change: Change? = null
     /** Leállítás után egy elkésett időjelzés ne mutasson újra futó felvételt. */
     private var quietUntil = 0L
 
@@ -112,17 +114,17 @@ class CameraControl(
     }
 
     /**
-     * Az arckövetés videó módban: a lencse elfordul az arc után. Az [index] a beállítás helye a videó mód listájában.
-     * A válasz után visszaolvassa az értéket, így mindig az látszik, ami a kamerán tényleg be van állítva.
+     * Módosít egy beállítást. A [mode] a felvételi mód vagy a [SYSTEM_MODE], az [index] a beállítás helye annak listájában.
+     * A válasz után visszaolvassa az értékeket, így mindig az látszik, ami a kamerán tényleg be van állítva.
      */
-    fun setFaceTracking(on: Boolean, index: Int) {
+    fun changeSetting(mode: Int, index: Int, key: String, value: Int) {
+        require(key in SettingNames.EDITABLE && value >= 0) { key }
         val current = synchronized(lock) { state }
         if (!current.ready || current.busy || current.running) return
-        val value = if (on) 1 else 0
-        synchronized(lock) { tracking = index to value }
+        synchronized(lock) { change = Change(mode, index, value) }
         begin(value)
-        val payload = ByteBuffer.allocate(76).order(ByteOrder.LITTLE_ENDIAN).putInt(CameraMode.VIDEO.code).putInt(value)
-        send(Command.CHANGE_SETTING, payload.put(FACE_TRACKING.toByteArray()).array())
+        val payload = ByteBuffer.allocate(76).order(ByteOrder.LITTLE_ENDIAN).putInt(mode).putInt(value)
+        send(Command.CHANGE_SETTING, payload.put(key.toByteArray()).array())
     }
 
     /** Az élőkép indítása és leállítása. A képkockák a kapcsolat saját útján érkeznek. */
@@ -171,7 +173,14 @@ class CameraControl(
             if (expired) {
                 val silent = synchronized(lock) { !answered }
                 update { if (it.mode?.canStop == true) it.copy(busy = false) else it.copy(busy = false, running = false, seconds = null) }
-                if (silent) throw CameraException(Problem.CONTROL_NO_ANSWER)
+                // Egy nem támogatott beállításra a kamera hallgathat, attól a kapcsolat még él.
+                val dropped = synchronized(lock) { change.also { change = null } }
+                if (dropped != null) {
+                    onRefused(Problem.SETTING_REFUSED)
+                    readSettings(dropped.mode)
+                } else if (silent) {
+                    throw CameraException(Problem.CONTROL_NO_ANSWER)
+                }
             }
             if (refresh) {
                 synchronized(lock) { refreshAt = 0 }
@@ -207,7 +216,7 @@ class CameraControl(
                     answered = true
                     refreshAt = now() + 100
                 }
-                readSettings(CameraMode.VIDEO.code)
+                synchronized(lock) { change }?.let { readSettings(it.mode) }
             }
             Command.PHOTO.reply, Command.RECORD.reply -> onShutter(message)
             Command.MODE_SETTINGS.reply, Command.SYSTEM_SETTINGS.reply -> onSettings(message)
@@ -225,10 +234,9 @@ class CameraControl(
             if (value == null || index == null) null else index to value
         }.toMap()
         update { it.copy(settings = it.settings + (mode to values)) }
-        if (mode != CameraMode.VIDEO.code) return
-        val wanted = synchronized(lock) { tracking.takeIf { answered }?.also { tracking = null } } ?: return
+        val wanted = synchronized(lock) { change?.takeIf { answered && it.mode == mode }?.also { change = null } } ?: return
         update { it.copy(busy = false) }
-        if (values[wanted.first] != wanted.second) onRefused()
+        if (values[wanted.index] != wanted.value) onRefused(Problem.SETTING_REFUSED)
     }
 
     private fun onStatus(message: ControlMessage) {
@@ -269,7 +277,7 @@ class CameraControl(
         }
         if (refused) {
             update { it.copy(busy = false, running = false, seconds = null) }
-            onRefused()
+            onRefused(Problem.CONTROL_REFUSED)
             return
         }
         // Az önállóan befejeződő fotónál a kész eseményre várunk, a többinél a válasz már az új állapot.

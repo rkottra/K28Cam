@@ -59,6 +59,7 @@ private fun messageOf(problem: Problem): Int = when (problem) {
     Problem.CONTROL_PROTOCOL -> R.string.error_control_protocol
     Problem.CONTROL_NO_ANSWER -> R.string.error_control_no_answer
     Problem.CONTROL_REFUSED -> R.string.error_control_refused
+    Problem.SETTING_REFUSED -> R.string.error_setting_refused
     Problem.PROFILE_INVALID -> R.string.error_profile_invalid
     Problem.NO_SPACE -> R.string.error_no_space
     Problem.SAVE_FAILED -> R.string.error_save_failed
@@ -82,9 +83,13 @@ private fun hintOf(problem: Problem): Int? = when (problem) {
     Problem.NO_STREAMING, Problem.CANNOT_PLAY -> R.string.hint_download_video
     Problem.CONTROL_PORT, Problem.CONTROL_LOGIN, Problem.CONTROL_NO_ANSWER -> R.string.hint_control
     Problem.CONTROL_REFUSED -> R.string.hint_control_refused
+    Problem.SETTING_REFUSED -> R.string.hint_setting_refused
     Problem.NO_SPACE -> R.string.hint_no_space
     else -> null
 }
+
+/** A kapcsolat ilyenkor is él, ezért elég bezárni az üzenetet. */
+val CameraException.isRefusal: Boolean get() = problem == Problem.CONTROL_REFUSED || problem == Problem.SETTING_REFUSED
 
 @Composable
 fun problemText(problem: CameraException): String = stringResource(messageOf(problem.problem), *problem.args.toTypedArray())
