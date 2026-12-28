@@ -53,7 +53,6 @@ import io.github.rkottra.k28cam.UiState
 import io.github.rkottra.k28cam.core.CameraMode
 import io.github.rkottra.k28cam.core.CardState
 import io.github.rkottra.k28cam.core.ControlState
-import io.github.rkottra.k28cam.core.Problem
 
 @StringRes
 internal fun nameOf(mode: CameraMode): Int = when (mode) {
@@ -98,7 +97,7 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             state.problem?.let { problem ->
-                val refused = problem.problem == Problem.CONTROL_REFUSED
+                val refused = problem.isRefusal
                 ProblemCard(problem, model::report, onDismiss = if (refused) model::dismissProblem else null)
                 if (!refused) Button(model::retryControl, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
             }

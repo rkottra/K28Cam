@@ -64,7 +64,10 @@ class FakeTutk:
         self.live.bind(("127.0.0.1", 0))
         self.port = self.search.getsockname()[1]
         self.protocol, self.password = protocol, password.encode()
-        self.tracking = 0
+        # A mínusz egy parancs, például a formázás. A 8-as mód a kamera általános beállításai.
+        self.values = {mode: {"ml_record_resolution": 1, "ml_record_eis": 1, "ml_record_audio": 0} for mode in range(8)}
+        self.values[0]["ml_device_motor"] = 0
+        self.values[8] = {"ml_device_beep": 1, "ml_device_language": 1, "ml_device_format": -1}
         self.style, self.modern = style, style != "classic"
         self.lock = threading.RLock()
         self.sessions: dict = {}
@@ -238,16 +241,17 @@ class FakeTutk:
             self.mode = value
             self.send(1614, struct.pack("<3i", 0, value, 0))
         elif kind in (1617, 1619):
-            pairs = [(1, 0), (1, 1), (0, 2)]
             asked = struct.unpack_from("<i", payload)[0]
-            if kind == 1617 and asked == 0:
-                pairs.append((self.tracking, 3))
+            pairs = [(value, index) for index, value in enumerate(self.values[asked].values())]
             head = struct.pack("<2i", asked, len(pairs))
             self.send(kind + 1, head + b"".join(struct.pack("<2i", *pair) for pair in pairs) + bytes(180))
         elif kind == 1615:
-            if payload[8:].rstrip(b"\0") == b"ml_device_motor":
-                self.tracking = value
-            self.send(1616, struct.pack("<3i", 0, 0, 0))
+            key = payload[8:].rstrip(b"\0").decode()
+            if key == "ml_device_language":
+                self.send(1616, struct.pack("<3i", 0, 0, 0))  # válaszol, de nem veszi át
+            elif key != "ml_record_eis" or value != 0:  # erre nem is válaszol
+                self.values[struct.unpack_from("<i", payload)[0]][key] = value
+                self.send(1616, struct.pack("<3i", 0, 0, 0))
         elif kind == 0x1FF:
             self.live_view = True
             threading.Thread(target=self.stream, args=(self.client,), daemon=True).start()

@@ -233,9 +233,17 @@ class AppTest {
         await(By.text("4K"))
         await(By.text(text(R.string.value_on)))
         shot("18-kamera-beallitasok")
+        await(By.text(text(R.string.setting_record_resolution))).click()
+        await(By.text("5K"))
+        shot("20-beallitas-modositasa")
+        await(By.text("1080P")).click()
+        await(By.text("1080P"))
+        check(device.wait(Until.gone(By.text("4K")), 10_000L)) { "A régi érték maradt a képernyőn." }
         await(By.text(text(R.string.settings_general))).click()
         await(By.text(text(R.string.setting_device_beep)))
-        await(By.text(text(R.string.value_middle)))
+        await(By.text(text(R.string.value_middle))).click()
+        await(By.text(text(R.string.value_high))).click()
+        await(By.text(text(R.string.value_high)))
         await(By.desc(text(R.string.back))).click()
         await(By.text(text(R.string.gallery_help)))
 

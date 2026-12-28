@@ -130,13 +130,16 @@
     <string name="error_control_no_answer">A kamera nem válaszolt az utolsó parancsra.</string>
     <string name="error_control_refused">A kamera nem hajtotta végre a parancsot.</string>
     <string name="hint_control">Zárd be a kamera gyári appját, ha fut, és próbáld újra. Egyszerre egy telefon vezérelheti a kamerát.</string>
+    <string name="error_setting_refused">A kamera nem vette át ezt a beállítást.</string>
+    <string name="hint_setting_refused">Lehet, hogy egy másik beállítás kizárja. Ha más mód beállítását módosítod, előbb váltsd a kamerát arra a módra.</string>
     <string name="hint_control_refused">Nézd meg a kártyát és a szabad helyet, és hogy a kamera nincs-e a menüjében.</string>
     <string name="face_tracking">Arckövetés</string>
     <string name="face_tracking_help">A lencse elfordul az arc után. Ez a kamerán is átállítja a beállítást.</string>
     <string name="camera_settings">Kamera beállításai</string>
     <string name="settings_general">Általános</string>
     <string name="settings_reading">Beállítások kiolvasása\u2026</string>
-    <string name="settings_read_only">Módosítani a kamera saját menüjében lehet.</string>
+    <string name="settings_help">Koppints egy beállításra a módosításhoz. Formázni és gyári állapotot visszaállítani csak a kamerán lehet.</string>
+    <string name="settings_saving">Mentés a kamerán\u2026</string>
     <string name="setting_unknown">%1$d. beállítás</string>
     <string name="firmware">Belső program</string>
     <string name="live_show">Élőkép indítása</string>

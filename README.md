@@ -2,7 +2,7 @@
 
 Eszközprofilokra épülő kliens wifis kamerákhoz. Az első támogatott eszköz az 5K Pocket Cam (K28), de az eszközfüggő adatok profilban vannak, nem a kódban.
 
-**Állapot:** 0.7.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. A parancssoros **csak olvas**. Az app ezen felül módot vált, fotóz, felvételt indít, és ki-be kapcsolja az arckövetést. Formázni, törölni, gyári állapotot visszaállítani vagy wifit átnevezni egyik sem tud. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet. A videókat is lejátssza. A távkioldó és az élőkép is működik vele. Az arckövetés kapcsolóját eddig csak utánzott kamerával próbáltuk.
+**Állapot:** 0.8.0, korai próbaváltozat. Van egy androidos app és egy parancssoros változat. A parancssoros **csak olvas**. Az app ezen felül módot vált, fotóz, felvételt indít, és módosítja a kamera beállításait. Formázni, törölni, gyári állapotot visszaállítani vagy wifit átnevezni egyik sem tud. A tesztek egy utánzott kamerával futnak. Az Android-app egy valódi K28-cal is működik: megtalálja a kamera wifijét, csatlakozik, mutatja a bélyegképeket és a nagy képet. A videókat is lejátssza. A távkioldó és az élőkép is működik vele. A beállítások módosítását eddig csak utánzott kamerával próbáltuk.
 
 iPhone-változat nem készül.
 
@@ -66,6 +66,7 @@ python -m unittest
 
 - [Fejlesztési szempontok](docs/szempontok.md)
 - [Felépítés](docs/felepites.md)
+- [A K28 műszaki dokumentációja](docs/k28-muszaki-dokumentacio.md): mérések, protokoll, beállítások
 - [Változások](CHANGELOG.md)
 
 A repóba nem kerülhet gyári app, visszafejtett kód, gyártói könyvtár, wifijelszó vagy más egyéni jelszó, és aláírókulcs sem. A K28-profilban lévő vezérlési bejelentkezés minden ilyen kamerán azonos gyári érték. A projekt független, nem áll kapcsolatban a kamera vagy a gyári appok készítőivel.

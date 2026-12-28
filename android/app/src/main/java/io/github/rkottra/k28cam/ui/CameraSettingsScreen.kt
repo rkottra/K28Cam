@@ -1,6 +1,7 @@
 package io.github.rkottra.k28cam.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,12 +9,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,14 +27,21 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.rkottra.k28cam.MainViewModel
@@ -39,12 +51,13 @@ import io.github.rkottra.k28cam.core.CameraControl
 import io.github.rkottra.k28cam.core.CameraMode
 import io.github.rkottra.k28cam.core.SettingNames
 
-/** A kamera beállításai. Csak megmutatja őket, módosítani a kamerán lehet. */
+/** A kamera beállításai módonként. Koppintásra módosíthatók, a formázás és a gyári visszaállítás csak a kamerán. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CameraSettingsScreen(state: UiState, model: MainViewModel) {
     BackHandler(onBack = model::closeCameraSettings)
     val control = state.control
+    var opened by rememberSaveable(state.settingsOf) { mutableStateOf<Int?>(null) }
     // Először a kamera aktuális módja látszik.
     LaunchedEffect(control.ready) {
         if (control.ready) model.readSettings(control.mode?.code ?: CameraControl.SYSTEM_MODE)
@@ -66,8 +79,8 @@ fun CameraSettingsScreen(state: UiState, model: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             state.problem?.let { problem ->
-                ProblemCard(problem, model::report)
-                Button(model::retryControl, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
+                ProblemCard(problem, model::report, onDismiss = if (problem.isRefusal) model::dismissProblem else null)
+                if (!problem.isRefusal) Button(model::retryControl, Modifier.fillMaxWidth()) { Text(stringResource(R.string.try_again)) }
             }
             if (!control.ready) {
                 if (state.problem == null) Waiting(R.string.remote_connecting)
@@ -88,12 +101,20 @@ fun CameraSettingsScreen(state: UiState, model: MainViewModel) {
             }
             val values = control.settings[state.settingsOf]
             if (values == null) {
-                if (state.problem == null) Waiting(R.string.settings_reading)
+                if (state.problem?.isRefusal != false) Waiting(R.string.settings_reading)
             } else {
                 val settings = state.settingNames?.describe(state.settingsOf, values)
                     ?: values.filterValues { it >= 0 }.map { (index, number) -> SettingNames.Setting(null, index, null, null, number) }
-                settings.forEach { Entry(it) }
-                Text(stringResource(R.string.settings_read_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val free = !control.busy && !control.running
+                Column { settings.forEach { Entry(it, enabled = free, onOpen = { opened = it.index }) } }
+                if (control.busy) Waiting(R.string.settings_saving)
+                Text(stringResource(R.string.settings_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                settings.firstOrNull { it.index == opened && it.editable }?.let { setting ->
+                    Choices(setting, onClose = { opened = null }) { value ->
+                        opened = null
+                        if (value != setting.number) model.changeSetting(setting, value)
+                    }
+                }
             }
         }
     }
@@ -109,13 +130,46 @@ private fun Waiting(text: Int) {
 
 /** Ismeretlen beállításnál a kamera saját felirata látszik, ha az sincs, a sorszáma. */
 @Composable
-private fun Entry(setting: SettingNames.Setting) {
-    val name = NAMES[setting.key]?.let { stringResource(it) } ?: setting.label ?: stringResource(R.string.setting_unknown, setting.index + 1)
+private fun Entry(setting: SettingNames.Setting, enabled: Boolean, onOpen: () -> Unit) {
+    val name = nameText(setting)
     val value = setting.value?.let { valueText(it) } ?: stringResource(R.string.value_unknown, setting.number)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    val touch = if (setting.editable) Modifier.clickable(enabled, role = Role.Button, onClick = onOpen) else Modifier
+    Row(
+        Modifier.fillMaxWidth().then(touch).heightIn(min = 48.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
     }
+}
+
+@Composable
+private fun nameText(setting: SettingNames.Setting): String =
+    NAMES[setting.key]?.let { stringResource(it) } ?: setting.label ?: stringResource(R.string.setting_unknown, setting.index + 1)
+
+@Composable
+private fun Choices(setting: SettingNames.Setting, onClose: () -> Unit, onPick: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(nameText(setting)) },
+        text = {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                setting.options.forEachIndexed { value, text ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(value == setting.number, role = Role.RadioButton) { onPick(value) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(value == setting.number, onClick = null)
+                        Text(valueText(text))
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** A kamera például így írja az időt: 0.5s, 30S, 3 Mins. */
