@@ -583,7 +583,7 @@ class CameraProbes(
     private fun raw(path: String, range: String? = null): Triple<Int, Map<String, String>, String> {
         val connection = open(URL("http", host, profile.port, path))
         try {
-            connection.connectTimeout = 3000
+            connection.connectTimeout = (profile.timeoutSeconds * 1000).toInt()
             connection.readTimeout = 3000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Connection", "close")

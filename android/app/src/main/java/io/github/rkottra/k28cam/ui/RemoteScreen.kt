@@ -133,14 +133,13 @@ fun RemoteScreen(state: UiState, model: MainViewModel) {
 
 @Composable
 private fun FaceTracking(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    val name = stringResource(R.string.face_tracking)
     Row(
-        Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onChange).semantics { contentDescription = name },
+        Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.face_tracking), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.face_tracking_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(on, onCheckedChange = null, enabled = enabled)
