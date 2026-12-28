@@ -67,6 +67,7 @@ python -m unittest
 - [Fejlesztési szempontok](docs/szempontok.md)
 - [Felépítés](docs/felepites.md)
 - [A K28 műszaki dokumentációja](docs/k28-muszaki-dokumentacio.md): mérések, protokoll, beállítások
+- [Az Allwinner V316 lapka](docs/v316-kutatas.md): netes kutatás a hardverről, a rokon kamerákról és a protokollokról
 - [Változások](CHANGELOG.md)
 
 A repóba nem kerülhet gyári app, visszafejtett kód, gyártói könyvtár, wifijelszó vagy más egyéni jelszó, és aláírókulcs sem. A K28-profilban lévő vezérlési bejelentkezés minden ilyen kamerán azonos gyári érték. A projekt független, nem áll kapcsolatban a kamera vagy a gyári appok készítőivel.
